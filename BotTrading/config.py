@@ -80,7 +80,7 @@ def cabeceras_coingecko():
 # Vacío = desactivado: la copia de Guille, y cualquier clon sin esto
 # configurado, arrancan igual que siempre, sin pedir nada. Para vender una
 # copia: poner aquí la URL del servidor de licencias (proyecto aparte,
-# "BotTrading-licencias") antes de empaquetarla, y que el comprador ponga su
+# "BotTrading-servidor-licencias") antes de empaquetarla, y que el comprador ponga su
 # clave en data/licencia.txt. Ver licencias.py.
 SERVIDOR_LICENCIAS = ""
 # Si el servidor no responde (red caída, servidor de pago sin pagar ese mes…)

@@ -6,7 +6,7 @@ de los dos, así que nunca se ve afectada por esto.
 
 Pensado para copias vendidas: antes de empaquetar una copia para un
 comprador, se rellena SERVIDOR_LICENCIAS con la URL del servidor de
-licencias (proyecto aparte, "BotTrading-licencias"), y el comprador pone su
+licencias (proyecto aparte, "BotTrading-servidor-licencias"), y el comprador pone su
 clave en data/licencia.txt.
 """
 import json
