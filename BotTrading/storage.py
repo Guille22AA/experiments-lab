@@ -59,8 +59,8 @@ def estado_inicial():
             # Dos bolsillos separados. Es lo que hace que el cubo lotería
             # no se reponga solo: si pierde, su bolsillo encoge y punto.
             "efectivo": {
-                "seguro": capital * config.REPARTO[wallet]["seguro"],
-                "loteria": capital * config.REPARTO[wallet]["loteria"],
+                cubo: capital * parte for cubo, parte
+                in config.ajustes_por_defecto(wallet)["reparto"].items()
             },
             "aportado": capital,        # lo que "he metido" yo
             "repuesto": 0.0,            # acumulado de reposiciones manuales
@@ -72,6 +72,7 @@ def estado_inicial():
             "intereses": 0.0,
             "deslizamiento": 0.0,
             "cuarentena": {},
+            "tendencia": {},            # lectura diaria, ver bot.actualizar_tendencia
             "referencia": {"posiciones": {}, "aportado": 0.0},
             "ultima_aportacion": None,
             "ultimo_interes": None,
@@ -83,6 +84,7 @@ def estado_inicial():
         "ultima_consulta": None,
         "bot_activo": True,
         "wallets": wallets,
+        "divisas_por_corregir": [],     # solo lo usan los estados antiguos
         "precios": {},                  # último precio conocido por símbolo
         "candidatos": {"crypto": [], "broker": [], "actualizado": None},
     }
@@ -102,6 +104,43 @@ def guardar_estado(estado):
     os.replace(temporal, config.STATE_FILE)
 
 
+def _simbolos_seguros_broker(estado):
+    """Lo que el cubo seguro del bróker tiene en cartera o en la referencia."""
+    datos = estado.get("wallets", {}).get("broker", {})
+    simbolos = {p["simbolo"] for p in datos.get("posiciones", []) if p["cubo"] == "seguro"}
+    return sorted(simbolos | set(datos.get("referencia", {}).get("posiciones", {})))
+
+
+def corregir_divisa(estado, simbolo, factor):
+    """
+    Antes, todo lo del bróker se dividía por el cambio del dólar, también lo
+    que ya venía en euros (Euro Stoxx 50). Al arreglarlo, su precio sube de
+    golpe y la cartera parecería haber ganado dinero de la nada. Para que el
+    valor no salte, se ajusta la cantidad en la misma proporción.
+
+    factor = precio bien convertido / precio con el cálculo antiguo (1 si el
+    activo cotiza en dólares). Cada símbolo se corrige una sola vez.
+    """
+    pendientes = estado.get("divisas_por_corregir", [])
+    if simbolo not in pendientes:
+        return
+    pendientes.remove(simbolo)
+    if abs(factor - 1) < 1e-9:
+        return
+
+    datos = estado["wallets"]["broker"]
+    for p in datos["posiciones"]:
+        if p["simbolo"] == simbolo and p["cubo"] == "seguro":
+            p["cantidad"] /= factor
+            p["precio_entrada"] *= factor
+            p["precio_maximo"] *= factor
+    referencia = datos["referencia"]["posiciones"]
+    if simbolo in referencia:
+        referencia[simbolo] /= factor
+    logging.getLogger("bot").info(
+        "[broker] %s: corregida la conversión de moneda (x%.4f).", simbolo, factor)
+
+
 def migrar(estado):
     """
     Rellena lo que falte al abrir un estado guardado por una versión
@@ -112,6 +151,7 @@ def migrar(estado):
         datos.setdefault("intereses", 0.0)
         datos.setdefault("deslizamiento", 0.0)
         datos.setdefault("cuarentena", {})
+        datos.setdefault("tendencia", {})
         datos.setdefault("referencia", {"posiciones": {}, "aportado": 0.0})
         datos.setdefault("ultima_aportacion", None)
         datos.setdefault("ultimo_interes", None)
@@ -121,6 +161,8 @@ def migrar(estado):
         for clave, valor in defecto.items():
             ajustes.setdefault(clave, valor)
         sanear_ajustes(ajustes, defecto)
+    # Un estado sin esta clave es de antes de arreglar la conversión.
+    estado.setdefault("divisas_por_corregir", _simbolos_seguros_broker(estado))
     return estado
 
 
@@ -145,7 +187,8 @@ def sanear_ajustes(ajustes, defecto):
         # Las caídas son negativas; el resto, positivos.
         valor = -abs(valor) if maximo <= 0 else abs(valor)
         valor = max(minimo, min(maximo, valor))
-        ajustes[clave] = int(valor) if clave in ("max_posiciones", "aportacion_dias", "cuarentena_dias") else valor
+        ajustes[clave] = int(valor) if clave in ("max_posiciones", "aportacion_dias", "cuarentena_dias",
+                                                 "tendencia_dias") else valor
 
 
 def cargar_estado():

@@ -95,6 +95,7 @@ def api_estado():
             "cuarentena": datos.get("cuarentena", {}),
             "referencia": strategy.valor_referencia(estado, nombre),
             "diagnostico": strategy.diagnostico(estado, nombre),
+            "aviso_tendencia": strategy.aviso_tendencia(estado, nombre),
             "orden_minima": strategy.orden_minima(nombre),
             "plusvalias": storage.plusvalias_del_ano(nombre),
             "impuesto": storage.impuesto_estimado(storage.plusvalias_del_ano(nombre)),
@@ -234,6 +235,17 @@ def api_ajustes(wallet):
             if recortado:
                 avisos.append(config.texto("ajuste_cuarentena", valor=valor))
             ajustes["cuarentena_dias"] = valor
+
+        # Solo existe en cripto. Por debajo del mínimo la media no filtra nada.
+        if "tendencia_dias" in entrada and "tendencia_dias" in ajustes:
+            valor, recortado = _validar(
+                "tendencia_dias", abs(int(entrada["tendencia_dias"])),
+                config.LIMITES["tendencia_dias"])
+            if 0 < valor < config.TENDENCIA_DIAS_MINIMO:
+                valor, recortado = config.TENDENCIA_DIAS_MINIMO, True
+            if recortado:
+                avisos.append(config.texto("ajuste_tendencia", valor=valor))
+            ajustes["tendencia_dias"] = valor
 
         if "max_posiciones" in entrada:
             valor, recortado = _validar(
@@ -392,6 +404,10 @@ def api_reponer():
         minima = strategy.orden_minima(wallet)
         if importe <= 0:
             return jsonify({"error": config.texto("reponer_importe_invalido")}), 400
+        # Con el cubo desactivado, el bot devolvería el dinero al seguro en el
+        # siguiente ciclo: solo serviría para pagar comisiones.
+        if w["ajustes"]["reparto"]["loteria"] <= 0:
+            return jsonify({"error": config.texto("reponer_desactivado")}), 400
         if importe > disponible:
             return jsonify({
                 "error": config.texto("reponer_sin_fondos", disponible=disponible)}), 400

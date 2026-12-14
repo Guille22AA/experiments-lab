@@ -4,9 +4,11 @@ El bucle del bot.
 Paso 1: consulta precios, guarda estado y saldos. Todavía no compra ni vende.
 Vive en su propio hilo, así que cerrar la ventana del navegador no lo detiene.
 """
+import logging
+import math
 import threading
 import time
-import logging
+from datetime import datetime, timezone
 
 import config
 import prices
@@ -104,6 +106,41 @@ def actualizar_precios_loteria(estado):
             log.warning("No se pudieron valorar posiciones de bróker: %s", e)
 
 
+def actualizar_tendencia(estado):
+    """
+    Una vez al día, mira si cada moneda del cubo seguro está por encima de su
+    media. Solo se usan cierres diarios: con el precio de cada cinco minutos,
+    un bajón de un rato bastaría para vender.
+
+    Si una lectura falla, se conserva la anterior y se reintenta en el
+    siguiente ciclo.
+    """
+    datos = estado["wallets"]["crypto"]
+    dias = strategy.ajustes(estado, "crypto").get("tendencia_dias", 0)
+    if dias <= 0:
+        return
+
+    hoy = datetime.now(timezone.utc).date().isoformat()
+    for activo in config.activos_de(estado, "crypto", "seguro"):
+        simbolo = activo["simbolo"]
+        marca = {"fecha": hoy, "dias": dias, "id": activo["id"]}
+        previo = datos["tendencia"].get(simbolo, {})
+        if all(previo.get(k) == v for k, v in marca.items()):
+            continue
+        try:
+            cierres = prices.cierres_diarios_cripto(activo["id"])
+        except Exception as e:
+            log.warning("Sin histórico para la tendencia de %s: %s", simbolo, e)
+            continue
+        if not cierres:
+            log.warning("CoinGecko no devolvió histórico para %s", simbolo)
+            continue
+        dentro = strategy.calcular_tendencia(cierres, dias, config.TENDENCIA_BANDA)
+        datos["tendencia"][simbolo] = {**marca, "dentro": dentro}
+        log.info("[crypto] Tendencia de %s: %s.", simbolo,
+                 "dentro" if dentro else "fuera, a esperar en efectivo")
+
+
 def toca_escanear(estado):
     """
     Los filtros de entrada usan el cambio de 24 h, un dato que apenas se
@@ -113,7 +150,6 @@ def toca_escanear(estado):
     ultimo = estado.get("ultimo_escaneo")
     if not ultimo:
         return True
-    from datetime import datetime, timezone
     transcurrido = (datetime.now(timezone.utc)
                     - datetime.fromisoformat(ultimo)).total_seconds()
     return transcurrido >= config.ESCANEO_CADA_SEGUNDOS
@@ -160,6 +196,10 @@ def un_ciclo(estado):
 
     for wallet, precios_wallet in lecturas.items():
         for simbolo, precio in precios_wallet.items():
+            # Un precio vacío no puede tumbar el ciclo: se sigue con el último.
+            if not math.isfinite(precio) or precio <= 0:
+                log.warning("Precio no válido para %s, se ignora.", simbolo)
+                continue
             estado["precios"][simbolo] = {
                 "precio": precio,
                 "wallet": wallet,
@@ -180,6 +220,9 @@ def un_ciclo(estado):
 
     # Valorar las posiciones del cubo lotería, que no están en la lista fija.
     actualizar_precios_loteria(estado)
+
+    # Qué monedas del cubo seguro toca tener y cuáles esperan en efectivo.
+    actualizar_tendencia(estado)
 
     # Buscar candidatos nuevos para el cubo lotería.
     candidatos = buscar_candidatos(estado)

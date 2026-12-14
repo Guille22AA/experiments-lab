@@ -140,7 +140,11 @@ CAPITAL_INICIAL = {
 # Si tocas algo aquí, solo afecta a wallets nuevas o tras borrar data/.
 def ajustes_por_defecto(wallet):
     return {
-        "reparto": {"seguro": 0.85, "loteria": 0.15},
+        # El cubo lotería de cripto sale desactivado: con datos de 2019 a 2026
+        # perdía dinero con 17 combinaciones distintas de entradas y salidas, y
+        # elegir monedas al azar solía ir mejor. Se puede activar en el panel.
+        "reparto": ({"seguro": 1.0, "loteria": 0.0} if wallet == "crypto"
+                    else {"seguro": 0.85, "loteria": 0.15}),
         # Aportación periódica. En 0 está desactivada.
         # Va entera al cubo seguro: si fuera al de lotería, sería una
         # reposición automática, justo lo que el diseño evita.
@@ -171,6 +175,14 @@ def ajustes_por_defecto(wallet):
         "max_posiciones":        4,
         "max_por_posicion":   0.30,
 
+        # Filtro de tendencia del cubo seguro, solo en cripto: cada moneda se
+        # tiene únicamente mientras cotiza por encima de su media de estos
+        # días; si no, su parte espera en efectivo. Sirve para recortar las
+        # caídas grandes, no para ganar más en las subidas. 0 = desactivado.
+        # 150 no es el valor que mejor salió, es el más estable: con 125 o 175
+        # los resultados se parecen. En bróker empeoraba, así que no está.
+        **({"tendencia_dias": 150} if wallet == "crypto" else {}),
+
         # Filtros de entrada del escáner. Antes vivían fijos en
         # FILTROS_LOTERIA; ahora son ajustes editables desde el panel, para
         # que se pueda ver y tocar exactamente qué hace que algo entre —
@@ -192,11 +204,12 @@ def ajustes_por_defecto(wallet):
     }
 
 
-# Compatibilidad: algunos sitios siguen leyendo REPARTO directamente.
-REPARTO = {
-    "crypto": {"seguro": 0.85, "loteria": 0.15},
-    "broker": {"seguro": 0.85, "loteria": 0.15},
-}
+# Margen del filtro de tendencia: el cierre tiene que pasar la media por este
+# porcentaje, hacia arriba para entrar y hacia abajo para salir. Sin él, una
+# moneda pegada a su media entraría y saldría cada día pagando comisiones.
+TENDENCIA_BANDA = 0.03
+# Con menos días, la media sigue tan de cerca al precio que no filtra nada.
+TENDENCIA_DIAS_MINIMO = 20
 
 # Límites de seguridad. Ningún ajuste puede salirse de aquí, ni escribiendo
 # a mano en el JSON: un reparto del 90 % en lotería no es una preferencia,
@@ -214,6 +227,8 @@ LIMITES = {
     "aportacion_dias":     (1, 365),
     "interes_anual":       (0.0, 0.20),
     "cuarentena_dias":     (0, 90),
+    # Tope de 200: solo hay un año de histórico gratis y hace falta margen.
+    "tendencia_dias":      (0, 200),
     "filtro_mcap_minimo":    (0.0, 1_000_000_000.0),
     "filtro_mcap_maximo":    (1_000_000.0, 100_000_000_000.0),
     "filtro_volumen_minimo": (0.0, 1_000_000_000.0),
@@ -284,16 +299,17 @@ UNIVERSO_LOTERIA = {
     # candidatos sin relajar los filtros, que es lo único que no conviene tocar:
     # con 24 tickers era normal que ningún valor cumpliera las tres condiciones
     # a la vez en un día tranquilo y el cubo se quedara con una sola posición.
+    # KEEL es la antigua BITF (Bitfarms) y XYZ la antigua SQ (Block).
     "broker": {"tipo": "universo", "tickers": [
         # Tecnología y semiconductores
         "TSLA", "NVDA", "AMD", "SMCI", "MU", "INTC", "AVGO", "QCOM",
         "ARM", "MRVL", "ON", "WOLF", "ASML", "TSM",
         # Software y plataformas
         "PLTR", "SNOW", "CRWD", "NET", "DDOG", "MDB", "ZS", "PANW",
-        "U", "RBLX", "SHOP", "SPOT", "SNAP", "PINS", "ROKU", "TTD",
+        "U", "RBLX", "SHOP", "SPOT", "SNAP", "PINS", "TTD",
         # Cripto y fintech
-        "COIN", "MSTR", "RIOT", "MARA", "CLSK", "HUT", "BITF",
-        "SOFI", "AFRM", "UPST", "HOOD", "PYPL", "SQ", "NU",
+        "COIN", "MSTR", "RIOT", "MARA", "CLSK", "HUT", "KEEL",
+        "SOFI", "AFRM", "UPST", "HOOD", "PYPL", "XYZ", "NU",
         # Vehículos eléctricos y movilidad
         "RIVN", "LCID", "NIO", "XPEV", "LI", "CHPT", "PLUG", "QS",
         # Consumo y ocio

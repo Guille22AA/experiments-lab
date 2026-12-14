@@ -2,21 +2,25 @@
 Lectura de precios reales.
 
   Cripto  -> CoinGecko (gratis, sin clave). Devuelve directamente en euros.
-  Bróker  -> Yahoo Finance vía yfinance. Devuelve en dólares, se pasa a euros.
+  Bróker  -> Yahoo Finance vía yfinance. Cada valor viene en su moneda
+             (dólares casi siempre) y se pasa a euros.
 
 Si una fuente falla, se devuelve lo que se haya podido leer y se registra el
 fallo. El bot no debe caerse porque una petición vaya mal.
 """
 import logging
+import math
 
 import requests
 import yfinance as yf
 
 import config
+import storage
 
 log = logging.getLogger("bot")
 
 COINGECKO = "https://api.coingecko.com/api/v3/simple/price"
+MONEDAS = "https://api.coingecko.com/api/v3/coins"
 TIMEOUT = 15
 
 
@@ -36,34 +40,90 @@ def precios_cripto(estado):
     resultado = {}
     for activo in activos:
         valor = datos.get(activo["id"], {}).get("eur")
-        if valor is not None:
+        if valor is not None and math.isfinite(float(valor)):
             resultado[activo["simbolo"]] = float(valor)
         else:
             log.warning("CoinGecko no devolvió precio para %s", activo["simbolo"])
     return resultado
 
 
+def cierres_diarios_cripto(id_fuente, dias=365):
+    """
+    Cierres diarios en dólares, del más antiguo al más reciente.
+
+    En dólares y no en euros a propósito: la tendencia tiene que medir la
+    moneda, no el cambio EUR/USD. En euros, hasta una stablecoin como USDC
+    parecería subir y bajar. 365 días es el máximo de la clave gratuita.
+    """
+    respuesta = requests.get(
+        f"{MONEDAS}/{id_fuente}/market_chart",
+        params={"vs_currency": "usd", "days": dias, "interval": "daily"},
+        timeout=TIMEOUT,
+        headers=config.cabeceras_coingecko(),
+    )
+    respuesta.raise_for_status()
+    precios = [float(p) for _, p in respuesta.json().get("prices", []) if p]
+    # El último punto es el precio de ahora mismo, no un cierre: se descarta.
+    return precios[:-1]
+
+
+def _ultimo_cierre(datos):
+    """
+    Último cierre que de verdad tiene precio, o None. Yahoo a veces devuelve
+    la fila de hoy vacía (NaN): sin este filtro, ese hueco llegaba hasta la
+    base de datos y tumbaba el ciclo entero, sin revisar ningún stop.
+    """
+    if datos.empty:
+        return None
+    cierres = datos["Close"].dropna()
+    return float(cierres.iloc[-1]) if len(cierres) else None
+
+
 def _cambio_eur_usd():
     """Cuántos dólares vale un euro. Se usa para pasar el lado bróker a euros."""
-    ticker = yf.Ticker("EURUSD=X")
-    datos = ticker.history(period="5d", interval="1d")
-    if datos.empty:
+    cambio = _ultimo_cierre(yf.Ticker("EURUSD=X").history(period="5d", interval="1d"))
+    if not cambio:
         raise RuntimeError("Sin datos de cambio EUR/USD")
-    return float(datos["Close"].iloc[-1])
+    return cambio
+
+
+def _euros_por_unidad(moneda, cambio):
+    """
+    Cuántos euros vale una unidad de esa moneda. No todo lo que da Yahoo está
+    en dólares: el Euro Stoxx 50 ya viene en euros.
+    """
+    if moneda == "EUR":
+        return 1.0
+    if moneda == "USD":
+        return 1 / cambio
+    if moneda == "GBp":      # Londres cotiza en peniques, no en libras
+        return _euros_por_unidad("GBP", cambio) / 100
+    valor = _ultimo_cierre(yf.Ticker(f"{moneda}EUR=X").history(period="5d", interval="1d"))
+    if not valor:
+        raise RuntimeError(f"Sin datos de cambio para {moneda}")
+    return valor
 
 
 def precios_broker(estado):
-    """Devuelve {simbolo: precio_en_euros}."""
+    """
+    Devuelve {simbolo: precio_en_euros}. De paso corrige, una sola vez, las
+    posiciones guardadas cuando todo se trataba como si fueran dólares.
+    """
     cambio = _cambio_eur_usd()
     resultado = {}
     for activo in config.activos_de(estado, "broker"):
         try:
-            datos = yf.Ticker(activo["id"]).history(period="5d", interval="1d")
-            if datos.empty:
+            ticker = yf.Ticker(activo["id"])
+            cierre = _ultimo_cierre(ticker.history(period="5d", interval="1d"))
+            moneda = (ticker.history_metadata or {}).get("currency")
+            # Sin saber la moneda es mejor quedarse con el último precio
+            # bueno que arriesgarse a convertirlo mal.
+            if not cierre or not moneda:
                 log.warning("Yahoo no devolvió datos para %s", activo["simbolo"])
                 continue
-            precio_usd = float(datos["Close"].iloc[-1])
-            resultado[activo["simbolo"]] = precio_usd / cambio
+            euros = _euros_por_unidad(moneda, cambio)
+            resultado[activo["simbolo"]] = cierre * euros
+            storage.corregir_divisa(estado, activo["simbolo"], euros * cambio)
         except Exception as e:
             log.warning("Fallo leyendo %s: %s", activo["simbolo"], e)
     return resultado
