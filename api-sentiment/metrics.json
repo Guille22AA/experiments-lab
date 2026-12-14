@@ -1,0 +1,18 @@
+{
+  "train_size": 5577,
+  "overall": {
+    "accuracy": 0.9312,
+    "f1_macro": 0.9312,
+    "test_size": 1395
+  },
+  "clothing": {
+    "accuracy": 0.8906,
+    "f1_macro": 0.8904,
+    "test_size": 521
+  },
+  "hotels": {
+    "accuracy": 0.9554,
+    "f1_macro": 0.9554,
+    "test_size": 874
+  }
+}

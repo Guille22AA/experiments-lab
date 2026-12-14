@@ -1,188 +1,90 @@
-# API de Análisis de Sentimiento (FastAPI + Docker + Azure)
+# Spanish Sentiment API
 
-Este proyecto es una **API sencilla de análisis de sentimiento** desarrollada con Python y FastAPI. La idea principal es tener un backend funcional, dockerizado y desplegado en la nube (Azure), simulando un entorno real de trabajo como los que piden muchas empresas para prácticas o primeros puestos junior.
+A small REST API that tells whether a Spanish review is positive or negative, how confident it is, and keeps a history of the results.
 
-No es un proyecto "académico" al uso, sino algo práctico, pensado para aprender **backend + cloud + un poco de IA**, partiendo de una base tecnológica normal (DAW).
+![Swagger UI showing a prediction](docs/swagger.png)
 
----
+## Model
 
-##  ¿Qué hace la API?
+TF-IDF (words and word pairs) + logistic regression, trained on 5,577 real reviews and tested on 1,395 reviews it had never seen. The settings were chosen with cross-validation on the training reviews only.
 
-* Recibe un texto
-* Analiza si el sentimiento es **positivo o negativo** (modelo muy simple)
-* Guarda el resultado en una base de datos
-* Permite consultar el historial de predicciones
+| Test set | Accuracy | Macro F1 |
+|---|---|---|
+| **All reviews** | **93.1%** | **0.931** |
+| Clothing reviews | 89.1% | 0.890 |
+| Hotel reviews | 95.5% | 0.955 |
 
----
+For comparison, the first version of this project, trained with 10 sentences, gets 69.8% on the same test.
 
-##  Tecnologías usadas
+**Limitations:** it only knows `positivo` and `negativo` (there is no neutral), it works best with reviews, and it fails with some expressions such as *"no está nada mal"*.
 
-* **Python 3**
-* **FastAPI** (API REST)
-* **SQLite** (persistencia simple)
-* **Docker** (contenedor)
-* **Docker Hub** (almacenamiento de la imagen)
-* **Azure App Service** (despliegue en la nube)
-* **Swagger UI** (documentación y pruebas)
+**Data:** [clothing reviews](https://huggingface.co/datasets/alttal/SA_opiniones_indumentaria_ES_Espanya) by alttal (CC BY 2.0) and [Punta Cana hotel reviews](https://huggingface.co/datasets/beltrewilton/punta-cana-spanish-reviews) by beltrewilton (MIT). Neutral reviews were removed and the hotel ones were balanced.
 
----
+## Run it
 
-##  Estructura del proyecto
-
-```
-PROYECTO API/
-├── app.py
-├── requirements.txt
-├── Dockerfile
-├── predictions.db   (no se sube al repo)
-├── venv/             (no se sube al repo)
-└── README.md
-```
-
----
-
-##  Ejecutar el proyecto en local
-
-### 1️ Crear entorno virtual
-
-```bash
-python -m venv venv
-```
-
-Activar:
-
-* Windows:
-
-```bash
-venv\Scripts\activate
-```
-
----
-
-### 2️ Instalar dependencias
-
-```bash
-pip install -r requirements.txt
-```
-
----
-
-### 3️ Lanzar la API
-
-```bash
-uvicorn app:app --reload
-```
-
-La API estará disponible en:
-
-```
-http://127.0.0.1:8000
-```
-
-Swagger:
-
-```
-http://127.0.0.1:8000/docs
-```
-
----
-
-##  Ejecutar con Docker
-
-### Build de la imagen
+With Docker:
 
 ```bash
 docker build -t api-sentiment .
-```
-
-### Ejecutar contenedor
-
-```bash
 docker run -p 8000:8000 api-sentiment
 ```
 
----
+Or `docker compose up --build`, which also keeps the database between runs.
 
-##  Despliegue en Azure
+Without Docker (Python 3.13):
 
-La imagen está subida a Docker Hub y desplegada en **Azure App Service (Linux + Docker)**.
-
-### URL pública de la API
-
-```
-https://api-sentiment-guillermoaparicio-dnf6atacabbvcyd5.spaincentral-01.azurewebsites.net/
-```
-
-### Swagger en producción
-
-```
-https://api-sentiment-guillermoaparicio-dnf6atacabbvcyd5.spaincentral-01.azurewebsites.net/docs
+```bash
+python -m venv venv
+venv\Scripts\activate          # Linux/macOS: source venv/bin/activate
+pip install -r requirements-dev.txt
+uvicorn app.main:app --reload
 ```
 
----
+Then open http://localhost:8000/docs.
 
-##  Endpoints principales
-
-### GET `/`
-
-Comprueba que la API está funcionando.
-
-Respuesta:
-
-```json
-{"status":"API funcionando correctamente"}
+```bash
+pytest                  # run the tests
+python train_model.py   # download the data, train again and update metrics.json
 ```
 
----
+## Endpoints
 
-### POST `/predict`
+| Method | Path | What it does |
+|---|---|---|
+| POST | `/predict` | Analyses a text (1 to 1000 characters) and saves the result |
+| GET | `/history` | Saved predictions, newest first (`limit` 1-100, `offset`) |
+| GET | `/health` | Checks that the API and the database work |
 
-Analiza el sentimiento de un texto.
+```bash
+curl -X POST http://localhost:8000/predict \
+  -H "Content-Type: application/json" \
+  -d '{"text": "Me ha encantado, lo recomiendo"}'
+# {"id":1,"text":"Me ha encantado, lo recomiendo","prediction":"positivo","confidence":0.9786}
 
-Ejemplo de body:
+curl "http://localhost:8000/history?limit=10&offset=0"
+# {"total":1,"limit":10,"offset":0,"items":[...]}
 
-```json
-{
-  "text": "me ha encantado este producto"
-}
+curl http://localhost:8000/health
+# {"status":"ok"}
 ```
 
-Respuesta:
+## Deploy for free on Render
 
-```json
-{
-  "text": "me ha encantado este producto",
-  "prediction": "positivo"
-}
-```
+1. Sign in at [render.com](https://render.com) with GitHub and click **New > Web Service**.
+2. Choose this repository and the branch to deploy.
+3. Set **Language** to `Docker` and **Root Directory** to `api-sentiment`.
+4. Choose the **Free** instance type and click **Deploy**.
+5. Open `https://<your-service>.onrender.com/docs`.
 
----
+The free plan sleeps after 15 minutes without visits (waking up takes about a minute) and loses the SQLite data on every restart. `/history` is public, so do not send personal data to a public demo.
 
-### GET `/history`
+## Stack
 
-Devuelve el historial de predicciones guardadas.
+Python 3.13 · FastAPI · scikit-learn · SQLAlchemy + SQLite · pytest · Docker · GitHub Actions
 
----
+## What I learned
 
-##  Notas
-
-* La base de datos es **SQLite**, pensada solo para pruebas.
-* En un entorno real se usaría una base de datos externa.
-* El modelo de IA es sencillo, el objetivo es demostrar **integración**, no precisión.
-
----
-
-##  Objetivo del proyecto
-
-* Practicar desarrollo backend real
-* Aprender Docker desde cero
-* Entender cómo se despliega una API en Azure
-* Tener un proyecto presentable para prácticas
-
----
-
-##  Autor
-
-Guillermo Aparicio
-
-Proyecto personal de aprendizaje
+- A model is only as good as its data: going from 10 sentences to real reviews raised accuracy from 70% to 93%.
+- Why to test with data the model has never seen, and why to remove duplicates and balance the classes first.
+- How FastAPI dependencies open and close the database session, and how tests can replace it with a temporary one.
+- How to build a Docker image that does not run as root.
