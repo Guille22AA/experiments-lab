@@ -1,6 +1,6 @@
 # Spanish Sentiment API
 
-A small REST API that tells whether a Spanish review is positive or negative, how confident it is, and keeps a history of the results.
+A small REST API that tells whether a Spanish review is positive or negative (or that it is not sure), how confident it is, and keeps a history of the results.
 
 **Live demo:** https://spanish-sentiment-api.onrender.com/docs (free hosting: the first visit can take about a minute)
 
@@ -16,9 +16,13 @@ TF-IDF (words and word pairs) + logistic regression, trained on 5,577 real revie
 | Clothing reviews | 89.1% | 0.890 |
 | Hotel reviews | 95.5% | 0.955 |
 
+When the confidence is below 65%, the API answers `dudoso` (unsure) instead of guessing. That happens in 9.5% of the test reviews, and accuracy on the rest goes up to **95.7%**.
+
 For comparison, the first version of this project, trained with 10 sentences, gets 69.8% on the same test.
 
-**Limitations:** it only knows `positivo` and `negativo` (there is no neutral), it works best with reviews, and it fails with some expressions such as *"no está nada mal"*.
+**Limitations:** there is no neutral class, it works best with reviews, and it fails with some expressions such as *"no está nada mal"* (it weighs words, it does not understand sentences).
+
+**What I tried to fix it:** replacing TF-IDF with a pretrained language model ([MiniLM](https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2)). It got 30 of 40 tricky sentences right instead of 21, but the score on real reviews was about the same (0.932 vs 0.929 macro F1 in cross-validation) and it needed 412 MB of memory out of the 512 MB of the free hosting. I kept the simple model.
 
 **Data:** [clothing reviews](https://huggingface.co/datasets/alttal/SA_opiniones_indumentaria_ES_Espanya) by alttal (CC BY 2.0) and [Punta Cana hotel reviews](https://huggingface.co/datasets/beltrewilton/punta-cana-spanish-reviews) by beltrewilton (MIT). Neutral reviews were removed and the hotel ones were balanced.
 
@@ -90,3 +94,4 @@ Python 3.13 · FastAPI · scikit-learn · SQLAlchemy + SQLite · pytest · Docke
 - Why to test with data the model has never seen, and why to remove duplicates and balance the classes first.
 - How FastAPI dependencies open and close the database session, and how tests can replace it with a temporary one.
 - How to build a Docker image that does not run as root.
+- A more complex model is not always worth it: measure first, then decide.

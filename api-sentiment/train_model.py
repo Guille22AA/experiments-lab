@@ -20,6 +20,8 @@ from sklearn.metrics import accuracy_score, classification_report, f1_score
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 
+from app.settings import UNSURE_BELOW
+
 ROOT = Path(__file__).parent
 DATA_DIR = ROOT / "data"
 MODEL_PATH = ROOT / "app" / "sentiment_model.pkl"
@@ -132,12 +134,20 @@ def main():
     model.fit(train["text"], train["label"])
 
     # Evaluate only with the test reviews, which the model has never seen
-    test = test.assign(predicted=model.predict(test["text"]))
+    test = test.assign(
+        predicted=model.predict(test["text"]),
+        confidence=model.predict_proba(test["text"]).max(axis=1),
+    )
+    sure = test[test["confidence"] >= UNSURE_BELOW]
+
     metrics = {
         "train_size": len(train),
         "overall": score(test),
         "clothing": score(test[test["source"] == "clothing"]),
         "hotels": score(test[test["source"] == "hotels"]),
+        # The API answers "dudoso" to the rest
+        "only_sure_answers": score(sure),
+        "unsure_rate": round(1 - len(sure) / len(test), 4),
     }
 
     print(classification_report(test["label"], test["predicted"], digits=3))

@@ -9,6 +9,7 @@ from sqlalchemy.pool import StaticPool
 from app.db import Base, get_db
 from app.main import app
 from app.schemas import MAX_TEXT_LENGTH
+from app.settings import UNSURE_BELOW
 
 
 @pytest.fixture
@@ -59,7 +60,15 @@ def test_predict(client, text, expected):
     data = response.json()
     assert data["text"] == text
     assert data["prediction"] == expected
-    assert 0.5 <= data["confidence"] <= 1
+    assert UNSURE_BELOW <= data["confidence"] <= 1
+
+
+def test_predict_answers_unsure_when_it_knows_no_words(client):
+    # The model has never seen this "word", so it has nothing to decide with
+    data = client.post("/predict", json={"text": "xyzxyz"}).json()
+
+    assert data["prediction"] == "dudoso"
+    assert data["confidence"] < UNSURE_BELOW
 
 
 def test_predict_removes_extra_spaces(client):

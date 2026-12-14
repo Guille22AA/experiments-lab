@@ -14,5 +14,11 @@
     "accuracy": 0.9554,
     "f1_macro": 0.9554,
     "test_size": 874
-  }
+  },
+  "only_sure_answers": {
+    "accuracy": 0.9572,
+    "f1_macro": 0.9572,
+    "test_size": 1263
+  },
+  "unsure_rate": 0.0946
 }

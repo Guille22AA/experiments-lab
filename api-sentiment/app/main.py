@@ -22,8 +22,11 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Spanish Sentiment API",
-    description="Classifies Spanish reviews as `positivo` or `negativo`.",
-    version="1.0.0",
+    description=(
+        "Classifies Spanish reviews as `positivo` or `negativo`, "
+        "or `dudoso` when the model is not sure."
+    ),
+    version="1.1.0",
     lifespan=lifespan,
 )
 
