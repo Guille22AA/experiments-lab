@@ -28,7 +28,7 @@ class PredictionOut(BaseModel):
 
     id: int
     text: str
-    prediction: Literal["positivo", "negativo"]
+    prediction: Literal["positivo", "negativo", "dudoso"]
     confidence: float
 
 
