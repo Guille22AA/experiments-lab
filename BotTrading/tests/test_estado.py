@@ -1,4 +1,7 @@
 """Abrir un estado guardado por una versión anterior del bot."""
+import json
+
+import config
 import storage
 from tests.base import PruebaBot
 
@@ -25,3 +28,19 @@ class Migracion(PruebaBot):
         ajustes["reparto"] = {"seguro": 0.85, "loteria": 0.15}
         storage.migrar(estado)
         self.assertAlmostEqual(ajustes["reparto"]["loteria"], 0.15)
+
+
+class EstadoRoto(PruebaBot):
+    def test_la_copia_de_seguridad_tambien_se_pone_al_dia(self):
+        antiguo = storage.estado_inicial()
+        antiguo["wallets"]["crypto"]["efectivo"]["seguro"] = 123.0
+        del antiguo["wallets"]["crypto"]["tendencia"]
+        storage.preparar_carpetas()
+        copia = config.BACKUP_DIR / "estado-2026-12-14.json"
+        copia.write_text(json.dumps(antiguo), encoding="utf-8")
+        config.STATE_FILE.write_text("{a medio escribir", encoding="utf-8")
+
+        cripto = storage.cargar_estado()["wallets"]["crypto"]
+
+        self.assertEqual(cripto["efectivo"]["seguro"], 123.0)   # sale de la copia
+        self.assertEqual(cripto["tendencia"], {})               # y ya puesta al día

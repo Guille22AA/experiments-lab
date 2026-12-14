@@ -205,7 +205,7 @@ def cargar_estado():
         copias = sorted(config.BACKUP_DIR.glob("estado-*.json"))
         if copias:
             with open(copias[-1], encoding="utf-8") as f:
-                return json.load(f)
+                return migrar(json.load(f))
         return estado_inicial()
 
 
