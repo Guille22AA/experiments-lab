@@ -279,10 +279,33 @@ SOLO_DIAS_HABILES = {"crypto": False, "broker": True}
 #         un universo amplio de valores conocidos por moverse mucho.
 UNIVERSO_LOTERIA = {
     "crypto": {"tipo": "escaneo", "cuantas": 250},
+    # No existe un escáner gratuito de toda la bolsa, así que se vigila un
+    # universo amplio de valores conocidos por moverse mucho. Ampliarlo da más
+    # candidatos sin relajar los filtros, que es lo único que no conviene tocar:
+    # con 24 tickers era normal que ningún valor cumpliera las tres condiciones
+    # a la vez en un día tranquilo y el cubo se quedara con una sola posición.
     "broker": {"tipo": "universo", "tickers": [
-        "TSLA", "NVDA", "AMD", "COIN", "MSTR", "PLTR", "RIVN", "LCID",
-        "SOFI", "RIOT", "MARA", "AFRM", "ROKU", "SNAP", "U", "DKNG",
-        "CVNA", "UPST", "HOOD", "SMCI", "ARKK", "SOXL", "TQQQ", "GME",
+        # Tecnología y semiconductores
+        "TSLA", "NVDA", "AMD", "SMCI", "MU", "INTC", "AVGO", "QCOM",
+        "ARM", "MRVL", "ON", "WOLF", "ASML", "TSM",
+        # Software y plataformas
+        "PLTR", "SNOW", "CRWD", "NET", "DDOG", "MDB", "ZS", "PANW",
+        "U", "RBLX", "SHOP", "SPOT", "SNAP", "PINS", "ROKU", "TTD",
+        # Cripto y fintech
+        "COIN", "MSTR", "RIOT", "MARA", "CLSK", "HUT", "BITF",
+        "SOFI", "AFRM", "UPST", "HOOD", "PYPL", "SQ", "NU",
+        # Vehículos eléctricos y movilidad
+        "RIVN", "LCID", "NIO", "XPEV", "LI", "CHPT", "PLUG", "QS",
+        # Consumo y ocio
+        "DKNG", "CVNA", "GME", "AMC", "CHWY", "ETSY", "ABNB", "UBER",
+        "LYFT", "DASH", "W", "PTON",
+        # Biotecnología
+        "MRNA", "NVAX", "BNTX", "SRPT", "VKTX", "IONQ",
+        # Energía y materias primas
+        "OXY", "DVN", "FSLR", "ENPH", "RUN", "UEC", "CCJ",
+        # ETFs volátiles y apalancados
+        "ARKK", "ARKG", "SOXL", "TQQQ", "TNA", "LABU", "XBI", "KWEB",
+        "GDXJ", "URA", "JETS", "IBIT",
     ]},
 }
 
