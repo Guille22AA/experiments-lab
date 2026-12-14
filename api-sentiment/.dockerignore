@@ -1,0 +1,9 @@
+# Files that are not needed inside the image
+venv/
+.venv/
+**/__pycache__/
+.pytest_cache/
+*.db
+data/
+docs/
+tests/
