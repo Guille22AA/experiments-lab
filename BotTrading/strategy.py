@@ -222,6 +222,54 @@ def vender(estado, wallet, simbolo, importe, motivo):
     return True
 
 
+# --- Filtro de tendencia del cubo seguro -------------------------------
+def calcular_tendencia(cierres, dias, banda):
+    """
+    True si toca tener el activo, False si toca esperar en efectivo.
+
+    Se recorre el histórico día a día. Se entra cuando el cierre supera su
+    media en más que la banda y se sale cuando cae por debajo en más que la
+    banda; entre medias se mantiene lo que hubiera. Como se recalcula siempre
+    entero desde el histórico, reiniciar el bot no cambia la respuesta.
+
+    Sin días suficientes para la media se devuelve True: no hay motivo para
+    quedarse fuera. Una stablecoin no sale, porque no se aleja de su media.
+    """
+    dentro = True
+    for i in range(dias, len(cierres) + 1):
+        media = sum(cierres[i - dias:i]) / dias
+        if cierres[i - 1] > media * (1 + banda):
+            dentro = True
+        elif cierres[i - 1] < media * (1 - banda):
+            dentro = False
+    return dentro
+
+
+def en_tendencia(estado, wallet, activo):
+    """True, False, o None si todavía no hay lectura para ese activo."""
+    dias = ajustes(estado, wallet).get("tendencia_dias", 0)
+    if dias <= 0:
+        return True
+    dato = estado["wallets"][wallet].get("tendencia", {}).get(activo["simbolo"])
+    # Una lectura hecha con otros días o con otra moneda no sirve.
+    if not dato or dato["dias"] != dias or dato["id"] != activo["id"]:
+        return None
+    return dato["dentro"]
+
+
+def aviso_tendencia(estado, wallet):
+    """
+    Explica en el panel por qué hay dinero parado en el cubo seguro. Sin esto,
+    una wallet entera en efectivo parecería estropeada.
+    """
+    fuera = [a["simbolo"] for a in config.activos_de(estado, wallet, "seguro")
+             if en_tendencia(estado, wallet, a) is False]
+    if not fuera:
+        return None
+    return config.texto("aviso_tendencia", simbolos=", ".join(fuera),
+                        dias=ajustes(estado, wallet)["tendencia_dias"])
+
+
 # --- Rebalanceo entre cubos -------------------------------------------
 def recortar_loteria(estado, wallet):
     """
@@ -240,8 +288,13 @@ def recortar_loteria(estado, wallet):
     objetivo = total * ajustes(estado, wallet)["reparto"]["loteria"]
     actual = valor_cubo(estado, wallet, "loteria")
     exceso = actual - objetivo
+    if exceso <= 0:
+        return
 
-    if exceso / total <= ajustes(estado, wallet)["umbral_rebalanceo"]:
+    # Con el cubo desactivado (objetivo 0) no hay margen que valga: se cierra
+    # entero. Si no, un cubo pequeño seguiría apostando para siempre.
+    cerrar = objetivo <= 0
+    if not cerrar and exceso / total <= ajustes(estado, wallet)["umbral_rebalanceo"]:
         return
 
     # Primero se usa el efectivo del propio cubo, sin vender nada.
@@ -253,7 +306,7 @@ def recortar_loteria(estado, wallet):
         log.info("[%s] %.2f € pasan de lotería a seguro (recogida de ganancias)",
                  wallet, desde_efectivo)
 
-    if exceso < config.OPERACION_MINIMA:
+    if exceso < config.OPERACION_MINIMA and not cerrar:
         return
 
     # Si aún sobra, se recorta proporcionalmente de cada posición.
@@ -269,7 +322,7 @@ def recortar_loteria(estado, wallet):
         if parte >= valor * 0.9:
             parte = valor
         if parte >= config.OPERACION_MINIMA or parte >= valor:
-            motivo = (config.texto("motivo_cierre_loteria") if objetivo <= 0
+            motivo = (config.texto("motivo_cierre_loteria") if cerrar
                       else config.texto("motivo_recogida_ganancias"))
             vender(estado, wallet, posicion["simbolo"], parte, motivo)
 
@@ -287,6 +340,10 @@ def ajustar_seguro(estado, wallet):
     Lleva cada activo seguro de vuelta a su peso objetivo dentro del cubo.
     Simétrico: vende un poco de lo que sube, compra un poco de lo que baja.
     No predice nada, solo mantiene el reparto decidido.
+
+    Con el filtro de tendencia activo, lo que está por debajo de su media se
+    vende entero y su parte espera en efectivo: no se reparte entre los demás,
+    que sería concentrar el riesgo justo cuando el mercado cae.
     """
     datos = estado["wallets"][wallet]
     activos = [a for a in config.activos_de(estado, wallet, "seguro")
@@ -295,29 +352,44 @@ def ajustar_seguro(estado, wallet):
         return
 
     presupuesto = valor_cubo(estado, wallet, "seguro")
-    objetivo_activo = presupuesto / len(activos)
-    if objetivo_activo < config.OPERACION_MINIMA:
+    if presupuesto < config.OPERACION_MINIMA:
         return
+
+    pesos = sum(a.get("peso", 1) for a in activos)
+    umbral = ajustes(estado, wallet)["umbral_rebalanceo"]
+    filtro = ajustes(estado, wallet).get("tendencia_dias", 0) > 0
 
     ordenes = []
     for activo in activos:
         simbolo = activo["simbolo"]
         posicion = buscar_posicion(datos, simbolo)
         actual = valor_posicion(estado, posicion) if posicion else 0.0
-        desviacion = (actual - objetivo_activo) / presupuesto
-        if abs(desviacion) > ajustes(estado, wallet)["umbral_rebalanceo"]:
-            ordenes.append((simbolo, actual - objetivo_activo, posicion is None))
+
+        dentro = en_tendencia(estado, wallet, activo)
+        if dentro is None:
+            continue        # sin lectura aún: ni se compra ni se vende a ciegas
+        if not dentro:
+            if posicion:
+                ordenes.append((simbolo, actual, config.texto("motivo_tendencia_fuera")))
+            continue
+
+        diferencia = actual - presupuesto * activo.get("peso", 1) / pesos
+        # El umbral es para no retocar lo que ya se tiene. Lo que falta entero
+        # se compra siempre: si no, un activo con poco peso no entraría nunca.
+        if posicion is None:
+            ordenes.append((simbolo, diferencia, config.texto(
+                "motivo_tendencia_dentro" if filtro else "motivo_inversion_inicial")))
+        elif abs(diferencia) / presupuesto > umbral:
+            ordenes.append((simbolo, diferencia, config.texto(
+                "motivo_rebalanceo_sube" if diferencia > 0 else "motivo_rebalanceo_baja")))
 
     # Las ventas primero: liberan efectivo para las compras de después.
-    for simbolo, diferencia, es_nueva in sorted(ordenes, key=lambda o: -o[1]):
+    for simbolo, diferencia, motivo in sorted(ordenes, key=lambda o: -o[1]):
         if diferencia > 0:
-            vender(estado, wallet, simbolo, diferencia,
-                   config.texto("motivo_rebalanceo_sube"))
+            vender(estado, wallet, simbolo, diferencia, motivo)
         else:
             importe = min(-diferencia, datos["efectivo"]["seguro"])
-            if importe >= config.OPERACION_MINIMA:
-                motivo = (config.texto("motivo_inversion_inicial") if es_nueva
-                          else config.texto("motivo_rebalanceo_baja"))
+            if importe >= orden_minima(wallet):
                 comprar(estado, wallet, simbolo, "seguro", importe, motivo)
 
 

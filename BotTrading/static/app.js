@@ -43,6 +43,7 @@ const TEXTOS = {
       activosBoton: "Activos", activosAria: n => `Activos vigilados en ${n}`,
       ajustesBoton: "Ajustes", ajustesAria: n => `Ajustes de ${n}`,
       diagTitulo: "Esta configuración no puede funcionar del todo",
+      tendenciaTitulo: "Esperando en efectivo a propósito",
       sobreAportado: a => `sobre ${a} aportados`,
       reparto: "REPARTO ACTUAL", resumen: "RESUMEN", evolucion: "EVOLUCIÓN",
       historialTitulo: "HISTORIAL", posicionesTitulo: "POSICIONES ABIERTAS", preciosTitulo: "PRECIOS VIGILADOS",
@@ -98,6 +99,8 @@ const TEXTOS = {
         ayuda: "Cuánto de esta wallet se juega en lo arriesgado. El resto va al cubo seguro." },
       umbralRebalanceo: { etiqueta: "Margen antes de rebalancear",
         ayuda: "Cuánto tiene que desviarse algo antes de que el bot actúe. Cuanto más bajo, más opera y más comisiones paga." },
+      tendenciaDias: { etiqueta: "Filtro de tendencia",
+        ayuda: "Cada moneda se tiene solo mientras está por encima de su media de estos días; si no, su parte espera en efectivo. Recorta las caídas grandes, pero llega tarde a las subidas. En 0 está desactivado; si no, el mínimo es 20." },
       aportacionImporte: { etiqueta: "Aportación periódica",
         ayuda: "Dinero nuevo que entra cada cierto tiempo, como un plan de inversión. Va entero al cubo seguro. En 0 está desactivada." },
       aportacionDias: { etiqueta: "Cada cuántos días", ayuda: "30 equivale a una aportación mensual." },
@@ -189,6 +192,7 @@ const TEXTOS = {
       activosBoton: "Assets", activosAria: n => `Assets watched in ${n}`,
       ajustesBoton: "Settings", ajustesAria: n => `Settings for ${n}`,
       diagTitulo: "This configuration can't fully work",
+      tendenciaTitulo: "Waiting in cash on purpose",
       sobreAportado: a => `out of ${a} contributed`,
       reparto: "CURRENT ALLOCATION", resumen: "SUMMARY", evolucion: "PERFORMANCE",
       historialTitulo: "HISTORY", posicionesTitulo: "OPEN POSITIONS", preciosTitulo: "WATCHED PRICES",
@@ -244,6 +248,8 @@ const TEXTOS = {
         ayuda: "How much of this wallet is put into the risky side. The rest goes to the core bucket." },
       umbralRebalanceo: { etiqueta: "Margin before rebalancing",
         ayuda: "How far something has to drift before the bot acts. Lower means it trades more and pays more fees." },
+      tendenciaDias: { etiqueta: "Trend filter",
+        ayuda: "Each coin is held only while it's above its average over this many days; otherwise its share waits in cash. It softens big drops but gets in late on rallies. At 0 it's disabled; otherwise the minimum is 20." },
       aportacionImporte: { etiqueta: "Recurring contribution",
         ayuda: "New money added on a schedule, like a recurring investment plan. It all goes to the core bucket. At 0 it's disabled." },
       aportacionDias: { etiqueta: "Every how many days", ayuda: "30 is roughly a monthly contribution." },
@@ -515,6 +521,12 @@ function pintarWallet(clave, w) {
         ${w.diagnostico.map(t => `<div class="diag-linea">${t}</div>`).join("")}
       </div>` : ""}
 
+    ${w.aviso_tendencia ? `
+      <div class="diagnostico informativo">
+        <div class="diag-titulo">${T.wallet.tendenciaTitulo}</div>
+        <div class="diag-linea">${w.aviso_tendencia}</div>
+      </div>` : ""}
+
     <div class="bloque">
       <h3>${T.wallet.reparto}</h3>
       ${barraCubos(w)}
@@ -691,6 +703,13 @@ const CAMPOS_BASICOS = [
     desde: a => a.umbral_rebalanceo * 100 },
 ];
 
+// Solo cripto: en bróker el filtro empeoraba los resultados y no existe.
+const CAMPOS_TENDENCIA = [
+  { campo: "tendencia_dias", etiqueta: T.campos.tendenciaDias.etiqueta, sufijo: "d",
+    min: 0, max: 200, paso: 1, ayuda: T.campos.tendenciaDias.ayuda,
+    desde: a => a.tendencia_dias },
+];
+
 const CAMPOS_APORTACION = [
   { campo: "aportacion_importe", etiqueta: T.campos.aportacionImporte.etiqueta, sufijo: "€",
     min: 0, max: 100000, paso: 5, ayuda: T.campos.aportacionImporte.ayuda,
@@ -819,6 +838,7 @@ async function abrirAjustes(wallet) {
         <p class="modal-nota">${T.ajustesModal.nota}</p>
 
         ${CAMPOS_BASICOS.map(d => fila(d, ajustes)).join("")}
+        ${"tendencia_dias" in ajustes ? CAMPOS_TENDENCIA.map(d => fila(d, ajustes)).join("") : ""}
 
         <details class="avanzado">
           <summary>${T.ajustesModal.dineroNuevo}</summary>

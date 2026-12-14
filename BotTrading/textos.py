@@ -18,6 +18,7 @@ TEXTOS = {
         "ajuste_frecuencia": "La frecuencia se ajustó a {valor} días.",
         "ajuste_interes": "El interés se ajustó a {valor:.2f} %.",
         "ajuste_cuarentena": "La cuarentena se ajustó a {valor} días.",
+        "ajuste_tendencia": "El filtro de tendencia se ajustó a {valor} días.",
         "ajuste_max_posiciones": "El máximo de posiciones se ajustó a {valor}.",
 
         # --- server.py: activos ---------------------------------------
@@ -33,6 +34,8 @@ TEXTOS = {
         "reponer_sin_fondos": "solo hay {disponible:.2f} € en el cubo seguro",
         "reponer_bajo_minimo": "en esta wallet la orden mínima es de {minima:.0f} € "
                                "(la comisión se comería una más pequeña)",
+        "reponer_desactivado": "el cubo lotería está desactivado: "
+                               "sube antes su reparto en los ajustes",
         "reponer_fallo_liberar": "no se pudo liberar ese importe",
 
         # --- strategy.py: motivos de operación ---------------------------
@@ -41,6 +44,8 @@ TEXTOS = {
         "motivo_rebalanceo_sube": "rebalanceo: subió por encima de su peso",
         "motivo_inversion_inicial": "inversión inicial del cubo seguro",
         "motivo_rebalanceo_baja": "rebalanceo: bajó por debajo de su peso",
+        "motivo_tendencia_fuera": "tendencia: por debajo de su media, a esperar en efectivo",
+        "motivo_tendencia_dentro": "tendencia: por encima de su media, entra en cartera",
         "motivo_stop_perdida": "stop de pérdida ({desde_entrada:+.0f} %)",
         "motivo_desplome": "se desplomó {desde_maximo:.0f} % desde su máximo",
         "motivo_toma_beneficios": "toma de beneficios: alcanzó {objetivo:.0f}x",
@@ -60,6 +65,10 @@ TEXTOS = {
                                 "comisiones el cubo necesitaría al menos {necesario:.0f} €.",
         "diag_loteria_vacio": "El cubo lotería está vacío. El bot no lo rellena solo: usa "
                               "«Reponer…» para pasarle dinero desde el cubo seguro.",
+
+        # --- strategy.py: aviso_tendencia() -------------------------------
+        "aviso_tendencia": "{simbolos}: por debajo de su media de {dias} días. Su parte del "
+                           "dinero espera en efectivo hasta que se recuperen.",
 
         # --- prices.py ----------------------------------------------------
         "error_cripto": "cripto: {e}",
@@ -83,6 +92,7 @@ TEXTOS = {
         "ajuste_frecuencia": "The frequency was adjusted to {valor} days.",
         "ajuste_interes": "The interest rate was adjusted to {valor:.2f}%.",
         "ajuste_cuarentena": "The quarantine period was adjusted to {valor} days.",
+        "ajuste_tendencia": "The trend filter was adjusted to {valor} days.",
         "ajuste_max_posiciones": "The maximum number of positions was adjusted to {valor}.",
 
         # --- server.py: assets ------------------------------------------
@@ -98,6 +108,8 @@ TEXTOS = {
         "reponer_sin_fondos": "there's only €{disponible:.2f} in the core bucket",
         "reponer_bajo_minimo": "the minimum order in this wallet is €{minima:.0f} "
                                "(a smaller one would be eaten by fees)",
+        "reponer_desactivado": "the satellite bucket is disabled: "
+                               "raise its allocation in the settings first",
         "reponer_fallo_liberar": "couldn't free up that amount",
 
         # --- strategy.py: trade reasons -----------------------------------
@@ -106,6 +118,8 @@ TEXTOS = {
         "motivo_rebalanceo_sube": "rebalance: rose above its target weight",
         "motivo_inversion_inicial": "initial investment into the core bucket",
         "motivo_rebalanceo_baja": "rebalance: fell below its target weight",
+        "motivo_tendencia_fuera": "trend: below its average, waiting in cash",
+        "motivo_tendencia_dentro": "trend: above its average, added to the portfolio",
         "motivo_stop_perdida": "stop loss ({desde_entrada:+.0f}%)",
         "motivo_desplome": "dropped {desde_maximo:.0f}% from its peak",
         "motivo_toma_beneficios": "profit taking: reached {objetivo:.0f}x",
@@ -125,6 +139,10 @@ TEXTOS = {
                                 "fees the bucket would need at least €{necesario:.0f}.",
         "diag_loteria_vacio": "The satellite bucket is empty. The bot never refills it on its own: "
                               "use \"Top up…\" to move money from the core bucket.",
+
+        # --- strategy.py: aviso_tendencia() -------------------------------
+        "aviso_tendencia": "{simbolos}: below the {dias}-day average. Their share of the "
+                           "money waits in cash until they recover.",
 
         # --- prices.py ------------------------------------------------------
         "error_cripto": "crypto: {e}",
