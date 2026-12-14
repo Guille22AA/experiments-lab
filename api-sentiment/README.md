@@ -2,6 +2,8 @@
 
 A small REST API that tells whether a Spanish review is positive or negative, how confident it is, and keeps a history of the results.
 
+**Live demo:** https://spanish-sentiment-api.onrender.com/docs (free hosting: the first visit can take about a minute)
+
 ![Swagger UI showing a prediction](docs/swagger.png)
 
 ## Model
@@ -73,7 +75,7 @@ curl http://localhost:8000/health
 1. Sign in at [render.com](https://render.com) with GitHub and click **New > Web Service**.
 2. Choose this repository and the branch to deploy.
 3. Set **Language** to `Docker` and **Root Directory** to `api-sentiment`.
-4. Choose the **Free** instance type and click **Deploy**.
+4. Choose the **Free** plan (a paid one is selected by default) and click **Deploy web service**.
 5. Open `https://<your-service>.onrender.com/docs`.
 
 The free plan sleeps after 15 minutes without visits (waking up takes about a minute) and loses the SQLite data on every restart. `/history` is public, so do not send personal data to a public demo.
