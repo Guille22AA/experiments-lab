@@ -56,6 +56,19 @@ El bot la recoge sola en el siguiente ciclo, sin reiniciar nada. Si el
 archivo no existe, sigue intentando sin clave por si CoinGecko volviera a
 permitirlo.
 
+## Pruebas
+
+Desde la carpeta del proyecto, sin instalar nada más:
+
+```
+python -m unittest
+```
+
+Comprueban el reparto por pesos, el filtro de tendencia, el cierre del
+satélite, la lectura de precios y la apertura de estados antiguos. Usan una
+carpeta temporal y precios inventados: no tocan `data/` ni salen a internet,
+así que se pueden lanzar con el bot en marcha.
+
 ## Dónde están los datos
 
 Todo dentro de `data/`:
