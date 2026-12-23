@@ -28,6 +28,13 @@ def _sin_red(*args, **kwargs):
 
 class PruebaBot(unittest.TestCase):
     def setUp(self):
+        # El cierre tardío de SQLite (ver abajo) llenaría la pantalla de avisos.
+        # Va lo primero porque se deshace lo último, después de ese cierre.
+        avisos = warnings.catch_warnings()
+        avisos.__enter__()
+        self.addCleanup(avisos.__exit__, None, None, None)
+        warnings.simplefilter("ignore", ResourceWarning)
+
         carpeta = tempfile.TemporaryDirectory()
         self.addCleanup(carpeta.cleanup)
         # storage deja que Python cierre por su cuenta cada conexión a SQLite.
@@ -45,12 +52,6 @@ class PruebaBot(unittest.TestCase):
 
         self.simular(mock.patch("requests.get", _sin_red))
         self.simular(mock.patch("yfinance.Ticker", _sin_red))
-
-        # Ese cierre tardío también llenaría la pantalla de avisos.
-        avisos = warnings.catch_warnings()
-        avisos.__enter__()
-        self.addCleanup(avisos.__exit__, None, None, None)
-        warnings.simplefilter("ignore", ResourceWarning)
 
         logging.disable(logging.CRITICAL)
         self.addCleanup(logging.disable, logging.NOTSET)
@@ -72,12 +73,14 @@ class PruebaBot(unittest.TestCase):
     def poner_precio(self, estado, wallet, simbolo, precio):
         estado["precios"][simbolo] = {"precio": precio, "wallet": wallet, "ts": ""}
 
-    def poner_tendencia(self, estado, fuera=()):
-        """Da por leída la tendencia de hoy, con esas monedas por debajo."""
+    def poner_tendencia(self, estado, fuera=(), a_medias=()):
+        """Da por leída la tendencia de hoy. El resto de monedas, enteras."""
         datos = estado["wallets"]["crypto"]
         datos["tendencia"] = {
-            a["simbolo"]: {"fecha": "", "dias": datos["ajustes"]["tendencia_dias"],
-                           "id": a["id"], "dentro": a["simbolo"] not in fuera}
+            a["simbolo"]: {"fecha": "", "id": a["id"],
+                           "medias": strategy.medias_tendencia(estado, "crypto"),
+                           "parte": 0 if a["simbolo"] in fuera else
+                                    0.5 if a["simbolo"] in a_medias else 1}
             for a in datos["activos"]}
 
     def cartera(self, estado, wallet="crypto"):

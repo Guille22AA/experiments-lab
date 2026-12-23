@@ -8,7 +8,7 @@ import logging
 import math
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import config
 import prices
@@ -106,6 +106,33 @@ def actualizar_precios_loteria(estado):
             log.warning("No se pudieron valorar posiciones de bróker: %s", e)
 
 
+def seguir_vendidos(estado):
+    """
+    Precio de las apuestas ya vendidas. El bot no lo usa para operar: es solo
+    para que el panel pueda decir si venderlas fue buena idea.
+    """
+    limite = datetime.now(timezone.utc) - timedelta(days=config.DIAS_SEGUIR_VENDIDOS)
+    for wallet, datos in estado["wallets"].items():
+        datos["vendidos"] = {s: v for s, v in datos["vendidos"].items()
+                             if datetime.fromisoformat(v["ts"]) > limite}
+        abiertas = {p["simbolo"] for p in datos["posiciones"]}
+        ids = {v["id"]: s for s, v in datos["vendidos"].items() if s not in abiertas}
+        if not ids:
+            continue
+        try:
+            if wallet == "crypto":
+                leidos = scanner.precios_cripto_por_id(list(ids))
+            else:
+                leidos = scanner.precios_broker_por_id(list(ids), prices._cambio_eur_usd())
+        except Exception as e:
+            log.warning("No se pudo mirar el precio de lo ya vendido: %s", e)
+            continue
+        for id_fuente, precio in leidos.items():
+            if id_fuente in ids and precio and math.isfinite(precio):
+                estado["precios"][ids[id_fuente]] = {
+                    "precio": precio, "wallet": wallet, "ts": storage.ahora()}
+
+
 def actualizar_tendencia(estado):
     """
     Una vez al día, mira si cada moneda del cubo seguro está por encima de su
@@ -116,14 +143,14 @@ def actualizar_tendencia(estado):
     siguiente ciclo.
     """
     datos = estado["wallets"]["crypto"]
-    dias = strategy.ajustes(estado, "crypto").get("tendencia_dias", 0)
-    if dias <= 0:
+    medias = strategy.medias_tendencia(estado, "crypto")
+    if not medias:
         return
 
     hoy = datetime.now(timezone.utc).date().isoformat()
     for activo in config.activos_de(estado, "crypto", "seguro"):
         simbolo = activo["simbolo"]
-        marca = {"fecha": hoy, "dias": dias, "id": activo["id"]}
+        marca = {"fecha": hoy, "medias": medias, "id": activo["id"]}
         previo = datos["tendencia"].get(simbolo, {})
         if all(previo.get(k) == v for k, v in marca.items()):
             continue
@@ -135,10 +162,12 @@ def actualizar_tendencia(estado):
         if not cierres:
             log.warning("CoinGecko no devolvió histórico para %s", simbolo)
             continue
-        dentro = strategy.calcular_tendencia(cierres, dias, config.TENDENCIA_BANDA)
-        datos["tendencia"][simbolo] = {**marca, "dentro": dentro}
-        log.info("[crypto] Tendencia de %s: %s.", simbolo,
-                 "dentro" if dentro else "fuera, a esperar en efectivo")
+        a_favor = [strategy.calcular_tendencia(cierres, dias, config.TENDENCIA_BANDA)
+                   for dias in medias]
+        parte = sum(a_favor) / len(medias)
+        datos["tendencia"][simbolo] = {**marca, "parte": parte}
+        log.info("[crypto] Tendencia de %s: toca tener el %.0f %% de su parte.",
+                 simbolo, parte * 100)
 
 
 def toca_escanear(estado):
@@ -223,6 +252,10 @@ def un_ciclo(estado):
 
     # Qué monedas del cubo seguro toca tener y cuáles esperan en efectivo.
     actualizar_tendencia(estado)
+
+    # Mismo ritmo que el escáner: una vez por hora sobra.
+    if toca_escanear(estado):
+        seguir_vendidos(estado)
 
     # Buscar candidatos nuevos para el cubo lotería.
     candidatos = buscar_candidatos(estado)

@@ -46,6 +46,7 @@ TEXTOS = {
         "motivo_rebalanceo_baja": "rebalanceo: bajó por debajo de su peso",
         "motivo_tendencia_fuera": "tendencia: por debajo de su media, a esperar en efectivo",
         "motivo_tendencia_dentro": "tendencia: por encima de su media, entra en cartera",
+        "motivo_tendencia_mitad": "tendencia: supera solo una de sus dos medias, se tiene la mitad",
         "motivo_stop_perdida": "stop de pérdida ({desde_entrada:+.0f} %)",
         "motivo_desplome": "se desplomó {desde_maximo:.0f} % desde su máximo",
         "motivo_toma_beneficios": "toma de beneficios: alcanzó {objetivo:.0f}x",
@@ -69,6 +70,10 @@ TEXTOS = {
         # --- strategy.py: aviso_tendencia() -------------------------------
         "aviso_tendencia": "{simbolos}: por debajo de su media de {dias} días. Su parte del "
                            "dinero espera en efectivo hasta que se recuperen.",
+        "aviso_tendencia_dos": "{simbolos}: por debajo de sus medias de {rapida} y {lenta} días. "
+                               "Su parte del dinero espera en efectivo hasta que se recuperen.",
+        "aviso_tendencia_mitad": "{simbolos}: por encima de solo una de sus dos medias, así que "
+                                 "la mitad de su dinero está invertida y la otra mitad espera.",
 
         # --- prices.py ----------------------------------------------------
         "error_cripto": "cripto: {e}",
@@ -120,6 +125,7 @@ TEXTOS = {
         "motivo_rebalanceo_baja": "rebalance: fell below its target weight",
         "motivo_tendencia_fuera": "trend: below its average, waiting in cash",
         "motivo_tendencia_dentro": "trend: above its average, added to the portfolio",
+        "motivo_tendencia_mitad": "trend: above only one of its two averages, holding half",
         "motivo_stop_perdida": "stop loss ({desde_entrada:+.0f}%)",
         "motivo_desplome": "dropped {desde_maximo:.0f}% from its peak",
         "motivo_toma_beneficios": "profit taking: reached {objetivo:.0f}x",
@@ -143,6 +149,10 @@ TEXTOS = {
         # --- strategy.py: aviso_tendencia() -------------------------------
         "aviso_tendencia": "{simbolos}: below the {dias}-day average. Their share of the "
                            "money waits in cash until they recover.",
+        "aviso_tendencia_dos": "{simbolos}: below the {rapida}- and {lenta}-day averages. Their "
+                               "share of the money waits in cash until they recover.",
+        "aviso_tendencia_mitad": "{simbolos}: above only one of the two averages, so half of "
+                                 "their money is invested and the other half waits.",
 
         # --- prices.py ------------------------------------------------------
         "error_cripto": "crypto: {e}",
