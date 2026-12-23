@@ -8,6 +8,7 @@ from flask import Flask, jsonify, render_template, request
 
 import bot
 import config
+import decisiones
 import prices
 import scanner
 import storage
@@ -112,6 +113,7 @@ def api_estado():
                 for activo in config.activos_de(estado, nombre)
             ],
             "historial": storage.leer_operaciones(nombre, limite=50),
+            "decisiones": decisiones.evaluar(estado, nombre),
             "grafica": storage.leer_saldos(nombre, limite=500),
             "candidatos": [
                 {**c, "en_cartera": c["simbolo"] in abiertas}
@@ -237,15 +239,16 @@ def api_ajustes(wallet):
             ajustes["cuarentena_dias"] = valor
 
         # Solo existe en cripto. Por debajo del mínimo la media no filtra nada.
-        if "tendencia_dias" in entrada and "tendencia_dias" in ajustes:
+        for campo in ["tendencia_dias", "tendencia_dias_rapida"]:
+            if campo not in entrada or campo not in ajustes:
+                continue
             valor, recortado = _validar(
-                "tendencia_dias", abs(int(entrada["tendencia_dias"])),
-                config.LIMITES["tendencia_dias"])
+                campo, abs(int(entrada[campo])), config.LIMITES[campo])
             if 0 < valor < config.TENDENCIA_DIAS_MINIMO:
                 valor, recortado = config.TENDENCIA_DIAS_MINIMO, True
             if recortado:
                 avisos.append(config.texto("ajuste_tendencia", valor=valor))
-            ajustes["tendencia_dias"] = valor
+            ajustes[campo] = valor
 
         if "max_posiciones" in entrada:
             valor, recortado = _validar(

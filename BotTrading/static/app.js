@@ -31,6 +31,14 @@ const TEXTOS = {
       activo: "ACTIVO", cubo: "CUBO", puesto: "PUESTO", valeAhora: "VALE AHORA", resultado: "RESULTADO",
     },
     precios: { sinDatos: "sin datos" },
+    decisiones: {
+      vacio: "Todavía no hay decisiones que valorar.",
+      nota: "Una compra sale bien si después el precio sube. Una venta, si baja: esa caída te la has ahorrado. La comisión ya está restada y el reparto inicial no cuenta. Con pocas semanas, esto depende más de la suerte que del bot.",
+      comprar: "Comprar", vender: "Vender",
+      fecha: "FECHA", decision: "DECISIÓN", despues: "PRECIO DESPUÉS", resultado: "RESULTADO",
+      bien: "bien", mal: "mal", igual: "igual", cerrada: "ya vendida",
+      sinPrecio: "sin precio actual",
+    },
     candidatos: {
       vacio: "Sin candidatos todavía. Se actualiza cada hora.",
       nota: "Esto es justo lo que ve el escáner ahora mismo: podrías replicar estas entradas a mano, con dinero real, con estos mismos números.",
@@ -47,6 +55,7 @@ const TEXTOS = {
       sobreAportado: a => `sobre ${a} aportados`,
       reparto: "REPARTO ACTUAL", resumen: "RESUMEN", evolucion: "EVOLUCIÓN",
       historialTitulo: "HISTORIAL", posicionesTitulo: "POSICIONES ABIERTAS", preciosTitulo: "PRECIOS VIGILADOS",
+      decisionesTitulo: "¿HAN SALIDO BIEN SUS DECISIONES?",
       candidatosTitulo: "CANDIDATOS DEL SATÉLITE AHORA MISMO",
       efectivoNucleo: "Efectivo · cubo seguro", efectivoSatelite: "Efectivo · cubo lotería",
       comisiones: "Comisiones pagadas", intereses: "Intereses del efectivo",
@@ -99,8 +108,10 @@ const TEXTOS = {
         ayuda: "Cuánto de esta wallet se juega en lo arriesgado. El resto va al cubo seguro." },
       umbralRebalanceo: { etiqueta: "Margen antes de rebalancear",
         ayuda: "Cuánto tiene que desviarse algo antes de que el bot actúe. Cuanto más bajo, más opera y más comisiones paga." },
-      tendenciaDias: { etiqueta: "Filtro de tendencia",
-        ayuda: "Cada moneda se tiene solo mientras está por encima de su media de estos días; si no, su parte espera en efectivo. Recorta las caídas grandes, pero llega tarde a las subidas. En 0 está desactivado; si no, el mínimo es 20." },
+      tendenciaDias: { etiqueta: "Filtro de tendencia · media lenta",
+        ayuda: "Cada moneda se tiene solo mientras está por encima de su media de estos días; si no, su dinero espera en efectivo. Recorta las caídas grandes, pero llega tarde a las subidas. En 0 se apaga el filtro entero; si no, el mínimo es 20." },
+      tendenciaDiasRapida: { etiqueta: "Filtro de tendencia · media rápida",
+        ayuda: "La mitad del dinero de cada moneda sigue esta media, más corta: entra antes en los rebotes, pero se equivoca más veces. En 0, todo el dinero sigue la media lenta; si no, el mínimo es 20." },
       aportacionImporte: { etiqueta: "Aportación periódica",
         ayuda: "Dinero nuevo que entra cada cierto tiempo, como un plan de inversión. Va entero al cubo seguro. En 0 está desactivada." },
       aportacionDias: { etiqueta: "Cada cuántos días", ayuda: "30 equivale a una aportación mensual." },
@@ -180,6 +191,14 @@ const TEXTOS = {
       activo: "ASSET", cubo: "BUCKET", puesto: "PUT IN", valeAhora: "WORTH NOW", resultado: "RESULT",
     },
     precios: { sinDatos: "no data" },
+    decisiones: {
+      vacio: "No decisions to review yet.",
+      nota: "A buy went well if the price rose afterwards. A sale, if it fell: that's a drop you avoided. Fees are already taken out and the initial allocation doesn't count. Over just a few weeks, this is more luck than skill.",
+      comprar: "Buy", vender: "Sell",
+      fecha: "DATE", decision: "DECISION", despues: "PRICE SINCE", resultado: "RESULT",
+      bien: "good", mal: "bad", igual: "even", cerrada: "since sold",
+      sinPrecio: "no current price",
+    },
     candidatos: {
       vacio: "No candidates yet. Updates once an hour.",
       nota: "This is exactly what the scanner sees right now: you could replicate these entries by hand, with real money, using these same numbers.",
@@ -196,6 +215,7 @@ const TEXTOS = {
       sobreAportado: a => `out of ${a} contributed`,
       reparto: "CURRENT ALLOCATION", resumen: "SUMMARY", evolucion: "PERFORMANCE",
       historialTitulo: "HISTORY", posicionesTitulo: "OPEN POSITIONS", preciosTitulo: "WATCHED PRICES",
+      decisionesTitulo: "DID ITS DECISIONS WORK OUT?",
       candidatosTitulo: "SATELLITE CANDIDATES RIGHT NOW",
       efectivoNucleo: "Cash · core bucket", efectivoSatelite: "Cash · satellite bucket",
       comisiones: "Fees paid", intereses: "Interest earned",
@@ -248,8 +268,10 @@ const TEXTOS = {
         ayuda: "How much of this wallet is put into the risky side. The rest goes to the core bucket." },
       umbralRebalanceo: { etiqueta: "Margin before rebalancing",
         ayuda: "How far something has to drift before the bot acts. Lower means it trades more and pays more fees." },
-      tendenciaDias: { etiqueta: "Trend filter",
-        ayuda: "Each coin is held only while it's above its average over this many days; otherwise its share waits in cash. It softens big drops but gets in late on rallies. At 0 it's disabled; otherwise the minimum is 20." },
+      tendenciaDias: { etiqueta: "Trend filter · slow average",
+        ayuda: "Each coin is held only while it's above its average over this many days; otherwise its money waits in cash. It softens big drops but gets in late on rallies. At 0 the whole filter is off; otherwise the minimum is 20." },
+      tendenciaDiasRapida: { etiqueta: "Trend filter · fast average",
+        ayuda: "Half of each coin's money follows this shorter average: it gets into rebounds sooner, but it's wrong more often. At 0, all the money follows the slow average; otherwise the minimum is 20." },
       aportacionImporte: { etiqueta: "Recurring contribution",
         ayuda: "New money added on a schedule, like a recurring investment plan. It all goes to the core bucket. At 0 it's disabled." },
       aportacionDias: { etiqueta: "Every how many days", ayuda: "30 is roughly a monthly contribution." },
@@ -466,6 +488,31 @@ function tablaPrecios(w) {
   return `<div class="marco"><table><tbody>${filas}</tbody></table></div>`;
 }
 
+function tablaDecisiones(w) {
+  if (!w.decisiones.length) {
+    return `<div class="marco"><div class="vacio">${T.decisiones.vacio}</div></div>`;
+  }
+  const clases = { bien: "sube", mal: "baja", igual: "neutro" };
+  const cuenta = ["bien", "mal", "igual"].map(v => {
+    const n = w.decisiones.filter(d => d.veredicto === v).length;
+    return `<span class="${clases[v]}">${n} ${T.decisiones[v]}</span>`;
+  }).join(" · ");
+  const filas = w.decisiones.map(d => `<tr class="${d.tipo}">
+      <td class="num">${fecha(d.ts)}</td>
+      <td>${d.tipo === "compra" ? T.decisiones.comprar : T.decisiones.vender} ${d.simbolo}${d.cerrada ? ` <span class="neutro">· ${T.decisiones.cerrada}</span>` : ""}</td>
+      ${d.veredicto === null
+        ? `<td class="der neutro" colspan="2">${T.decisiones.sinPrecio}</td>`
+        : `<td class="der num">${d.cambio_pct > 0 ? "+" : ""}${pct(d.cambio_pct)}</td>
+      <td class="der num"><span class="${clases[d.veredicto]}">${eur(d.resultado)} · ${T.decisiones[d.veredicto]}</span></td>`}
+    </tr>
+    <tr class="motivo-fila"><td colspan="4" class="motivo">${d.motivo || ""}</td></tr>`).join("");
+  return `<div class="recuento num">${cuenta}</div>
+    <div class="marco scroll alto"><table><thead><tr>
+      <th>${T.decisiones.fecha}</th><th>${T.decisiones.decision}</th>
+      <th class="der">${T.decisiones.despues}</th><th class="der">${T.decisiones.resultado}</th>
+    </tr></thead><tbody>${filas}</tbody></table></div>`;
+}
+
 function tablaCandidatos(w) {
   if (!w.candidatos.length) {
     return `<div class="marco"><div class="vacio">${T.candidatos.vacio}</div></div>`;
@@ -589,6 +636,13 @@ function pintarWallet(clave, w) {
       </div>
     </div>
 
+    ${w.decisiones ? `
+    <div class="bloque">
+      <h3>${T.wallet.decisionesTitulo}</h3>
+      <p class="modal-nota">${T.decisiones.nota}</p>
+      ${tablaDecisiones(w)}
+    </div>` : ""}
+
     <div class="bloque">
       <h3>${T.wallet.candidatosTitulo}</h3>
       <p class="modal-nota">${T.candidatos.nota}</p>
@@ -708,6 +762,9 @@ const CAMPOS_TENDENCIA = [
   { campo: "tendencia_dias", etiqueta: T.campos.tendenciaDias.etiqueta, sufijo: "d",
     min: 0, max: 200, paso: 1, ayuda: T.campos.tendenciaDias.ayuda,
     desde: a => a.tendencia_dias },
+  { campo: "tendencia_dias_rapida", etiqueta: T.campos.tendenciaDiasRapida.etiqueta, sufijo: "d",
+    min: 0, max: 200, paso: 1, ayuda: T.campos.tendenciaDiasRapida.ayuda,
+    desde: a => a.tendencia_dias_rapida },
 ];
 
 const CAMPOS_APORTACION = [
@@ -838,7 +895,7 @@ async function abrirAjustes(wallet) {
         <p class="modal-nota">${T.ajustesModal.nota}</p>
 
         ${CAMPOS_BASICOS.map(d => fila(d, ajustes)).join("")}
-        ${"tendencia_dias" in ajustes ? CAMPOS_TENDENCIA.map(d => fila(d, ajustes)).join("") : ""}
+        ${"tendencia_dias" in ajustes ? CAMPOS_TENDENCIA.filter(d => d.campo in ajustes).map(d => fila(d, ajustes)).join("") : ""}
 
         <details class="avanzado">
           <summary>${T.ajustesModal.dineroNuevo}</summary>

@@ -204,6 +204,9 @@ def vender(estado, wallet, simbolo, importe, motivo):
                 hasta = datetime.now(timezone.utc) + timedelta(days=dias)
                 datos.setdefault("cuarentena", {})[simbolo] = hasta.isoformat(
                     timespec="seconds")
+            # Para poder decir más adelante si venderla fue buena idea.
+            datos.setdefault("vendidos", {})[simbolo] = {
+                "id": posicion.get("id_fuente", simbolo), "ts": storage.ahora()}
 
     # El contador de aciertos es solo del cubo lotería: en el cubo seguro
     # las ventas son rebalanceo, no apuestas, y contarlas no diría nada.
@@ -245,16 +248,30 @@ def calcular_tendencia(cierres, dias, banda):
     return dentro
 
 
-def en_tendencia(estado, wallet, activo):
-    """True, False, o None si todavía no hay lectura para ese activo."""
-    dias = ajustes(estado, wallet).get("tendencia_dias", 0)
-    if dias <= 0:
-        return True
+def medias_tendencia(estado, wallet):
+    """
+    Días de cada media en uso: [150, 50], [150] o [] si el filtro está apagado.
+    El dinero de cada activo se reparte a partes iguales entre ellas.
+    """
+    a = ajustes(estado, wallet)
+    if a.get("tendencia_dias", 0) <= 0:
+        return []
+    return [d for d in (a["tendencia_dias"], a.get("tendencia_dias_rapida", 0)) if d > 0]
+
+
+def parte_en_tendencia(estado, wallet, activo):
+    """
+    Qué parte de su dinero toca tener invertida ahora: 1 entera, 0.5 la mitad,
+    0 nada. None si todavía no hay lectura para ese activo.
+    """
+    medias = medias_tendencia(estado, wallet)
+    if not medias:
+        return 1.0
     dato = estado["wallets"][wallet].get("tendencia", {}).get(activo["simbolo"])
-    # Una lectura hecha con otros días o con otra moneda no sirve.
-    if not dato or dato["dias"] != dias or dato["id"] != activo["id"]:
+    # Una lectura hecha con otras medias o con otra moneda no sirve.
+    if not dato or dato.get("medias") != medias or dato["id"] != activo["id"]:
         return None
-    return dato["dentro"]
+    return dato["parte"]
 
 
 def aviso_tendencia(estado, wallet):
@@ -262,12 +279,22 @@ def aviso_tendencia(estado, wallet):
     Explica en el panel por qué hay dinero parado en el cubo seguro. Sin esto,
     una wallet entera en efectivo parecería estropeada.
     """
-    fuera = [a["simbolo"] for a in config.activos_de(estado, wallet, "seguro")
-             if en_tendencia(estado, wallet, a) is False]
-    if not fuera:
-        return None
-    return config.texto("aviso_tendencia", simbolos=", ".join(fuera),
-                        dias=ajustes(estado, wallet)["tendencia_dias"])
+    partes = {a["simbolo"]: parte_en_tendencia(estado, wallet, a)
+              for a in config.activos_de(estado, wallet, "seguro")}
+    fuera = [s for s, parte in partes.items() if parte == 0]
+    a_medias = [s for s, parte in partes.items() if parte and parte < 1]
+
+    medias = sorted(medias_tendencia(estado, wallet))
+    frases = []
+    if fuera and len(medias) == 1:
+        frases.append(config.texto("aviso_tendencia", simbolos=", ".join(fuera),
+                                   dias=medias[0]))
+    elif fuera:
+        frases.append(config.texto("aviso_tendencia_dos", simbolos=", ".join(fuera),
+                                   rapida=medias[0], lenta=medias[1]))
+    if a_medias:
+        frases.append(config.texto("aviso_tendencia_mitad", simbolos=", ".join(a_medias)))
+    return " ".join(frases) or None
 
 
 # --- Rebalanceo entre cubos -------------------------------------------
@@ -341,9 +368,10 @@ def ajustar_seguro(estado, wallet):
     Simétrico: vende un poco de lo que sube, compra un poco de lo que baja.
     No predice nada, solo mantiene el reparto decidido.
 
-    Con el filtro de tendencia activo, lo que está por debajo de su media se
-    vende entero y su parte espera en efectivo: no se reparte entre los demás,
-    que sería concentrar el riesgo justo cuando el mercado cae.
+    Con el filtro de tendencia activo, lo que está por debajo de sus medias se
+    vende y su parte espera en efectivo: no se reparte entre los demás, que
+    sería concentrar el riesgo justo cuando el mercado cae. Si solo supera una
+    de las dos medias, se tiene la mitad.
     """
     datos = estado["wallets"][wallet]
     activos = [a for a in config.activos_de(estado, wallet, "seguro")
@@ -357,40 +385,56 @@ def ajustar_seguro(estado, wallet):
 
     pesos = sum(a.get("peso", 1) for a in activos)
     umbral = ajustes(estado, wallet)["umbral_rebalanceo"]
-    filtro = ajustes(estado, wallet).get("tendencia_dias", 0) > 0
+    filtro = bool(medias_tendencia(estado, wallet))
 
     ordenes = []
+    partes = {}
     for activo in activos:
         simbolo = activo["simbolo"]
         posicion = buscar_posicion(datos, simbolo)
         actual = valor_posicion(estado, posicion) if posicion else 0.0
 
-        dentro = en_tendencia(estado, wallet, activo)
-        if dentro is None:
+        parte = parte_en_tendencia(estado, wallet, activo)
+        if parte is None:
             continue        # sin lectura aún: ni se compra ni se vende a ciegas
-        if not dentro:
+        partes[simbolo] = parte
+        if posicion:
+            posicion.setdefault("parte", parte)     # posiciones de antes de esto
+        if parte == 0:
             if posicion:
                 ordenes.append((simbolo, actual, config.texto("motivo_tendencia_fuera")))
             continue
 
-        diferencia = actual - presupuesto * activo.get("peso", 1) / pesos
+        diferencia = actual - presupuesto * activo.get("peso", 1) / pesos * parte
         # El umbral es para no retocar lo que ya se tiene. Lo que falta entero
         # se compra siempre: si no, un activo con poco peso no entraría nunca.
         if posicion is None:
             ordenes.append((simbolo, diferencia, config.texto(
-                "motivo_tendencia_dentro" if filtro else "motivo_inversion_inicial")))
+                "motivo_inversion_inicial" if not filtro else
+                "motivo_tendencia_dentro" if parte == 1 else "motivo_tendencia_mitad")))
+        elif filtro and parte != posicion["parte"]:
+            # Ha cruzado una de sus medias: se mueve esa mitad aunque no llegue
+            # al umbral, que está pensado para desvíos de precio.
+            ordenes.append((simbolo, diferencia, config.texto(
+                "motivo_tendencia_dentro" if parte == 1 else "motivo_tendencia_mitad")))
         elif abs(diferencia) / presupuesto > umbral:
             ordenes.append((simbolo, diferencia, config.texto(
                 "motivo_rebalanceo_sube" if diferencia > 0 else "motivo_rebalanceo_baja")))
 
     # Las ventas primero: liberan efectivo para las compras de después.
     for simbolo, diferencia, motivo in sorted(ordenes, key=lambda o: -o[1]):
+        hecha = False
         if diferencia > 0:
-            vender(estado, wallet, simbolo, diferencia, motivo)
+            hecha = vender(estado, wallet, simbolo, diferencia, motivo)
         else:
             importe = min(-diferencia, datos["efectivo"]["seguro"])
             if importe >= orden_minima(wallet):
-                comprar(estado, wallet, simbolo, "seguro", importe, motivo)
+                hecha = comprar(estado, wallet, simbolo, "seguro", importe, motivo)
+        # Se apunta con qué parte ha quedado, para notar cuándo cambia. Si la
+        # orden no ha salido no se apunta, y se reintenta en el próximo ciclo.
+        posicion = buscar_posicion(datos, simbolo)
+        if hecha and posicion:
+            posicion["parte"] = partes[simbolo]
 
 
 def liberar_efectivo_seguro(estado, wallet, importe):

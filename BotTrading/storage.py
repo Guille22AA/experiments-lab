@@ -72,6 +72,7 @@ def estado_inicial():
             "intereses": 0.0,
             "deslizamiento": 0.0,
             "cuarentena": {},
+            "vendidos": {},             # apuestas cerradas que se siguen mirando
             "tendencia": {},            # lectura diaria, ver bot.actualizar_tendencia
             "referencia": {"posiciones": {}, "aportado": 0.0},
             "ultima_aportacion": None,
@@ -151,6 +152,7 @@ def migrar(estado):
         datos.setdefault("intereses", 0.0)
         datos.setdefault("deslizamiento", 0.0)
         datos.setdefault("cuarentena", {})
+        datos.setdefault("vendidos", {})
         datos.setdefault("tendencia", {})
         datos.setdefault("referencia", {"posiciones": {}, "aportado": 0.0})
         datos.setdefault("ultima_aportacion", None)
@@ -188,7 +190,7 @@ def sanear_ajustes(ajustes, defecto):
         valor = -abs(valor) if maximo <= 0 else abs(valor)
         valor = max(minimo, min(maximo, valor))
         ajustes[clave] = int(valor) if clave in ("max_posiciones", "aportacion_dias", "cuarentena_dias",
-                                                 "tendencia_dias") else valor
+                                                 "tendencia_dias", "tendencia_dias_rapida") else valor
 
 
 def cargar_estado():

@@ -12,15 +12,20 @@ class Migracion(PruebaBot):
         del estado["divisas_por_corregir"]
         for datos in estado["wallets"].values():
             del datos["tendencia"]
+            del datos["vendidos"]
             datos["ajustes"].pop("tendencia_dias", None)
+            datos["ajustes"].pop("tendencia_dias_rapida", None)
 
         storage.migrar(estado)
 
         cripto, broker = estado["wallets"]["crypto"], estado["wallets"]["broker"]
         self.assertEqual(cripto["tendencia"], {})
+        self.assertEqual(cripto["vendidos"], {})
         self.assertEqual(cripto["ajustes"]["tendencia_dias"], 150)
+        self.assertEqual(cripto["ajustes"]["tendencia_dias_rapida"], 50)
         # En el bróker el filtro empeoraba: no tiene que aparecer.
         self.assertNotIn("tendencia_dias", broker["ajustes"])
+        self.assertNotIn("tendencia_dias_rapida", broker["ajustes"])
 
     def test_se_respeta_el_reparto_que_ya_tenia_el_usuario(self):
         estado = storage.estado_inicial()

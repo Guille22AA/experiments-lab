@@ -181,7 +181,14 @@ def ajustes_por_defecto(wallet):
         # caídas grandes, no para ganar más en las subidas. 0 = desactivado.
         # 150 no es el valor que mejor salió, es el más estable: con 125 o 175
         # los resultados se parecen. En bróker empeoraba, así que no está.
-        **({"tendencia_dias": 150} if wallet == "crypto" else {}),
+        #
+        # El dinero de cada moneda va en dos mitades, cada una con su media:
+        # la lenta (150 días) aguanta mejor las falsas alarmas y la rápida (50)
+        # entra antes en los rebotes. Con la rápida entre 30 y 70 días salía
+        # parecido, así que 50 tampoco es un valor buscado con lupa. Con la
+        # rápida a 0 manda solo la lenta; con la lenta a 0 no hay filtro.
+        **({"tendencia_dias": 150, "tendencia_dias_rapida": 50}
+           if wallet == "crypto" else {}),
 
         # Filtros de entrada del escáner. Antes vivían fijos en
         # FILTROS_LOTERIA; ahora son ajustes editables desde el panel, para
@@ -229,6 +236,7 @@ LIMITES = {
     "cuarentena_dias":     (0, 90),
     # Tope de 200: solo hay un año de histórico gratis y hace falta margen.
     "tendencia_dias":      (0, 200),
+    "tendencia_dias_rapida": (0, 200),
     "filtro_mcap_minimo":    (0.0, 1_000_000_000.0),
     "filtro_mcap_maximo":    (1_000_000.0, 100_000_000_000.0),
     "filtro_volumen_minimo": (0.0, 1_000_000_000.0),
@@ -252,6 +260,10 @@ DESLIZAMIENTO = {
 # mueve en cinco minutos. Escanear más a menudo no aporta información,
 # solo da más ocasiones de entrar.
 ESCANEO_CADA_SEGUNDOS = 3600
+
+# Días que se sigue mirando el precio de una apuesta ya vendida, solo para
+# poder decir en el panel si venderla fue buena idea.
+DIAS_SEGUIR_VENDIDOS = 90
 
 # --- Fiscalidad (informativo) -----------------------------------------
 # Tramos del ahorro en España. Solo se muestra una estimación: el impuesto
