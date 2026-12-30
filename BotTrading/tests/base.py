@@ -73,9 +73,14 @@ class PruebaBot(unittest.TestCase):
     def poner_precio(self, estado, wallet, simbolo, precio):
         estado["precios"][simbolo] = {"precio": precio, "wallet": wallet, "ts": ""}
 
-    def poner_tendencia(self, estado, fuera=(), a_medias=()):
-        """Da por leída la tendencia de hoy. El resto de monedas, enteras."""
+    def poner_tendencia(self, estado, fuera=(), a_medias=(), nuevas=()):
+        """
+        Da por leída la tendencia de hoy. El resto de monedas, enteras. Todas
+        cuentan como ya protegidas por el filtro, menos las `nuevas`.
+        """
         datos = estado["wallets"]["crypto"]
+        datos["confirmadas"] = {a["simbolo"]: a["id"] for a in datos["activos"]
+                                if a["simbolo"] not in nuevas}
         datos["tendencia"] = {
             a["simbolo"]: {"fecha": "", "id": a["id"],
                            "medias": strategy.medias_tendencia(estado, "crypto"),

@@ -259,10 +259,10 @@ def medias_tendencia(estado, wallet):
     return [d for d in (a["tendencia_dias"], a.get("tendencia_dias_rapida", 0)) if d > 0]
 
 
-def parte_en_tendencia(estado, wallet, activo):
+def lectura_tendencia(estado, wallet, activo):
     """
-    Qué parte de su dinero toca tener invertida ahora: 1 entera, 0.5 la mitad,
-    0 nada. None si todavía no hay lectura para ese activo.
+    Lo que dice el mercado: 1 si el activo supera todas sus medias, 0.5 si
+    supera una de dos, 0 si ninguna. None si todavía no hay lectura.
     """
     medias = medias_tendencia(estado, wallet)
     if not medias:
@@ -274,13 +274,50 @@ def parte_en_tendencia(estado, wallet, activo):
     return dato["parte"]
 
 
+def confirmada(estado, wallet, activo):
+    """True si el activo ya ha superado sus medias desde que está en la lista."""
+    return (estado["wallets"][wallet].get("confirmadas", {}).get(activo["simbolo"])
+            == activo["id"])
+
+
+def confirmar_tendencias(estado, wallet):
+    """
+    Apunta los activos que ya superan sus medias: desde ese momento el filtro
+    los protege. Los que salen de la lista se olvidan.
+    """
+    activos = config.activos_de(estado, wallet, "seguro")
+    estado["wallets"][wallet]["confirmadas"] = {
+        a["simbolo"]: a["id"] for a in activos
+        if confirmada(estado, wallet, a) or lectura_tendencia(estado, wallet, a) == 1}
+
+
+def parte_en_tendencia(estado, wallet, activo):
+    """
+    Qué parte de su dinero toca tener invertida ahora: 1 entera, 0.5 la mitad,
+    0 nada. None si todavía no hay lectura para ese activo.
+
+    Un activo que aún no ha superado sus medias ninguna vez se tiene entero:
+    se compra nada más llegar, para no perderse el rebote, y se aguanta. El
+    filtro solo puede venderlo después de haberlas superado.
+    """
+    parte = lectura_tendencia(estado, wallet, activo)
+    if parte is not None and medias_tendencia(estado, wallet) \
+            and not confirmada(estado, wallet, activo):
+        return 1.0
+    return parte
+
+
 def aviso_tendencia(estado, wallet):
     """
-    Explica en el panel por qué hay dinero parado en el cubo seguro. Sin esto,
-    una wallet entera en efectivo parecería estropeada.
+    Explica en el panel qué está haciendo el filtro. Sin esto, una wallet
+    entera en efectivo parecería estropeada, y no se sabría qué monedas están
+    todavía sin protección.
     """
-    partes = {a["simbolo"]: parte_en_tendencia(estado, wallet, a)
-              for a in config.activos_de(estado, wallet, "seguro")}
+    activos = config.activos_de(estado, wallet, "seguro")
+    partes = {a["simbolo"]: parte_en_tendencia(estado, wallet, a) for a in activos}
+    sin_proteger = [a["simbolo"] for a in activos
+                    if partes[a["simbolo"]] == 1
+                    and lectura_tendencia(estado, wallet, a) != 1]
     fuera = [s for s, parte in partes.items() if parte == 0]
     a_medias = [s for s, parte in partes.items() if parte and parte < 1]
 
@@ -294,7 +331,56 @@ def aviso_tendencia(estado, wallet):
                                    rapida=medias[0], lenta=medias[1]))
     if a_medias:
         frases.append(config.texto("aviso_tendencia_mitad", simbolos=", ".join(a_medias)))
+    if sin_proteger:
+        frases.append(config.texto("aviso_sin_proteger", simbolos=", ".join(sin_proteger),
+                                   dias=" y ".join(map(str, medias))
+                                   if config.idioma() == "es" else
+                                   " and ".join(map(str, medias))))
     return " ".join(frases) or None
+
+
+# --- Rotación del cubo seguro (solo bróker) -----------------------------
+def elegir_rotacion(estado, wallet, subidas):
+    """
+    Los que más han subido, tantos como activos marcados como "rota" haya.
+    `subidas` es {ticker: subida}. Devuelve [] si no salen bastantes.
+    """
+    base = config.activos_de(estado, wallet, "seguro")
+    fijos = {a["id"] for a in base if not a.get("rota")}
+    rotan = {a["id"]: a for a in base if a.get("rota")}
+    apostados = {p["simbolo"] for p in estado["wallets"][wallet]["posiciones"]
+                 if p["cubo"] == "loteria"}
+
+    elegidos = []
+    for ticker in sorted(subidas, key=subidas.get, reverse=True):
+        if len(elegidos) == len(rotan):
+            break
+        id_fuente = config.ROTACION_EQUIVALE.get(ticker, ticker)
+        if id_fuente in fijos or ticker in fijos or ticker in apostados:
+            continue
+        # Si el elegido ya está en la lista del usuario, se queda ese mismo.
+        propio = rotan.get(id_fuente) or rotan.get(ticker)
+        elegidos.append({
+            "simbolo": propio["simbolo"] if propio else ticker,
+            "id": propio["id"] if propio else ticker,
+            "nombre": propio["nombre"] if propio else config.UNIVERSO_ROTACION[ticker],
+            "ticker": ticker, "subida": subidas[ticker]})
+    return elegidos if len(elegidos) == len(rotan) else []
+
+
+def aviso_rotacion(estado, wallet):
+    """Qué está rotando ahora y cuándo se vuelve a mirar, para el panel."""
+    rotacion = estado["wallets"][wallet].get("rotacion", {})
+    # Solo lo que ha puesto la rotación lleva "ticker". Sin nada, está apagada.
+    if not any(a.get("ticker") for a in config.activos_en_juego(estado, wallet)):
+        return None
+    pasados = (datetime.now(timezone.utc) - datetime.fromisoformat(rotacion["fecha"])).days
+    return config.texto(
+        "aviso_rotacion",
+        activos=", ".join(f"{e['nombre']} ({e['simbolo']}, {e['subida'] * 100:+.0f} %)"
+                          for e in rotacion["elegidos"]),
+        meses=ajustes(estado, wallet)["rotacion_meses"],
+        dias=max(config.ROTACION_CADA_DIAS - pasados, 0))
 
 
 # --- Rebalanceo entre cubos -------------------------------------------
@@ -371,11 +457,15 @@ def ajustar_seguro(estado, wallet):
     Con el filtro de tendencia activo, lo que está por debajo de sus medias se
     vende y su parte espera en efectivo: no se reparte entre los demás, que
     sería concentrar el riesgo justo cuando el mercado cae. Si solo supera una
-    de las dos medias, se tiene la mitad.
+    de las dos medias, se tiene la mitad. Lo recién llegado se compra sin
+    esperar (ver parte_en_tendencia).
+
+    En bróker, lo que ha salido en la última rotación se vende entero y su
+    hueco lo ocupa el elegido.
     """
     datos = estado["wallets"][wallet]
-    activos = [a for a in config.activos_de(estado, wallet, "seguro")
-               if precio_de(estado, a["simbolo"]) is not None]
+    en_juego = config.activos_en_juego(estado, wallet)
+    activos = [a for a in en_juego if precio_de(estado, a["simbolo"]) is not None]
     if not activos:
         return
 
@@ -389,6 +479,16 @@ def ajustar_seguro(estado, wallet):
 
     ordenes = []
     partes = {}
+
+    propios = {a["simbolo"] for a in config.activos_de(estado, wallet)}
+    fuera = set()
+    if "rotacion_meses" in ajustes(estado, wallet):
+        fuera = ({p["simbolo"] for p in datos["posiciones"] if p["cubo"] == "seguro"}
+                 - {a["simbolo"] for a in en_juego})
+    for simbolo in sorted(fuera):
+        ordenes.append((simbolo, valor_posicion(estado, buscar_posicion(datos, simbolo)),
+                        config.texto("motivo_rotacion_sale")))
+
     for activo in activos:
         simbolo = activo["simbolo"]
         posicion = buscar_posicion(datos, simbolo)
@@ -410,7 +510,10 @@ def ajustar_seguro(estado, wallet):
         # se compra siempre: si no, un activo con poco peso no entraría nunca.
         if posicion is None:
             ordenes.append((simbolo, diferencia, config.texto(
+                "motivo_rotacion_entra" if activo.get("ticker") else
                 "motivo_inversion_inicial" if not filtro else
+                "motivo_entrada_directa"
+                if lectura_tendencia(estado, wallet, activo) != parte else
                 "motivo_tendencia_dentro" if parte == 1 else "motivo_tendencia_mitad")))
         elif filtro and parte != posicion["parte"]:
             # Ha cruzado una de sus medias: se mueve esa mitad aunque no llegue
@@ -433,8 +536,13 @@ def ajustar_seguro(estado, wallet):
         # Se apunta con qué parte ha quedado, para notar cuándo cambia. Si la
         # orden no ha salido no se apunta, y se reintenta en el próximo ciclo.
         posicion = buscar_posicion(datos, simbolo)
-        if hecha and posicion:
+        if hecha and posicion and simbolo in partes:
             posicion["parte"] = partes[simbolo]
+        # Se sigue mirando su precio, para decir si cambiarlo fue buena idea.
+        # Los de la lista del usuario ya tienen siempre precio.
+        if hecha and simbolo in fuera and simbolo not in propios:
+            datos.setdefault("vendidos", {})[simbolo] = {
+                "id": simbolo, "ts": storage.ahora()}
 
 
 def liberar_efectivo_seguro(estado, wallet, importe):

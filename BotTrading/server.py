@@ -97,6 +97,7 @@ def api_estado():
             "referencia": strategy.valor_referencia(estado, nombre),
             "diagnostico": strategy.diagnostico(estado, nombre),
             "aviso_tendencia": strategy.aviso_tendencia(estado, nombre),
+            "aviso_rotacion": strategy.aviso_rotacion(estado, nombre),
             "orden_minima": strategy.orden_minima(nombre),
             "plusvalias": storage.plusvalias_del_ano(nombre),
             "impuesto": storage.impuesto_estimado(storage.plusvalias_del_ano(nombre)),
@@ -110,7 +111,7 @@ def api_estado():
                     **activo,
                     "precio": estado["precios"].get(activo["simbolo"], {}).get("precio"),
                 }
-                for activo in config.activos_de(estado, nombre)
+                for activo in config.activos_en_juego(estado, nombre)
             ],
             "historial": storage.leer_operaciones(nombre, limite=50),
             "decisiones": decisiones.evaluar(estado, nombre),
@@ -250,6 +251,17 @@ def api_ajustes(wallet):
                 avisos.append(config.texto("ajuste_tendencia", valor=valor))
             ajustes[campo] = valor
 
+        # Solo existe en bróker.
+        if "rotacion_meses" in entrada and "rotacion_meses" in ajustes:
+            valor, recortado = _validar(
+                "rotacion_meses", abs(int(entrada["rotacion_meses"])),
+                config.LIMITES["rotacion_meses"])
+            if 0 < valor < config.ROTACION_MESES_MINIMO:
+                valor, recortado = config.ROTACION_MESES_MINIMO, True
+            if recortado:
+                avisos.append(config.texto("ajuste_rotacion", valor=valor))
+            ajustes["rotacion_meses"] = valor
+
         if "max_posiciones" in entrada:
             valor, recortado = _validar(
                 "max_posiciones", abs(int(entrada["max_posiciones"])),
@@ -329,8 +341,12 @@ def _normalizar_activos(wallet, datos_wallet, entrada):
             if not _id_valido(wallet, id_fuente):
                 return None, config.texto("activos_id_invalido", id_fuente=id_fuente)
 
-        nuevos.append({"simbolo": simbolo, "id": id_fuente, "nombre": nombre,
-                       "cubo": "seguro", "peso": peso})
+        nuevo = {"simbolo": simbolo, "id": id_fuente, "nombre": nombre,
+                 "cubo": "seguro", "peso": peso}
+        # La rotación solo existe en bróker: en cripto perdía dinero.
+        if wallet == "broker" and fila.get("rota"):
+            nuevo["rota"] = True
+        nuevos.append(nuevo)
 
     # Los símbolos que desaparecen de la lista no pueden tener posición abierta:
     # el bot nunca vende nada por su cuenta sin que lo pida el usuario.

@@ -166,8 +166,69 @@ def actualizar_tendencia(estado):
                    for dias in medias]
         parte = sum(a_favor) / len(medias)
         datos["tendencia"][simbolo] = {**marca, "parte": parte}
-        log.info("[crypto] Tendencia de %s: toca tener el %.0f %% de su parte.",
+        log.info("[crypto] Tendencia de %s: supera el %.0f %% de sus medias.",
                  simbolo, parte * 100)
+
+    strategy.confirmar_tendencias(estado, "crypto")
+
+
+def actualizar_rotacion(estado):
+    """
+    Una vez al mes, elige qué ocupa los huecos que rotan en el bróker: lo que
+    más ha subido en los últimos meses. Aquí solo se decide; quien compra y
+    vende es strategy.ajustar_seguro.
+
+    Todo o nada: si faltan datos no se cambia nada y se reintenta más tarde.
+    Elegir con media lista vendería algo solo porque Yahoo no ha contestado.
+    """
+    datos = estado["wallets"]["broker"]
+    meses = strategy.ajustes(estado, "broker").get("rotacion_meses", 0)
+    base = config.activos_de(estado, "broker", "seguro")
+    if meses <= 0 or not any(a.get("rota") for a in base):
+        datos["rotacion"] = {}
+        return
+    if not strategy.mercado_abierto("broker"):
+        return
+
+    ahora = datetime.now(timezone.utc)
+    # Si cambian los ajustes o la lista, no se espera al mes siguiente.
+    marca = {"meses": meses, "lista": [[a["id"], bool(a.get("rota"))] for a in base]}
+    previa = datos["rotacion"]
+    if previa.get("marca") == marca and previa.get("fecha") and (
+            ahora - datetime.fromisoformat(previa["fecha"])
+            < timedelta(days=config.ROTACION_CADA_DIAS)):
+        return
+    if previa.get("intento") and (ahora - datetime.fromisoformat(previa["intento"])
+                                  ).total_seconds() < config.ESCANEO_CADA_SEGUNDOS:
+        return
+    previa["intento"] = storage.ahora()
+
+    try:
+        subidas = {t: s for t, s in prices.subidas_broker(meses).items() if math.isfinite(s)}
+        faltan = {e["ticker"] for e in previa.get("elegidos", [])} - set(subidas)
+        if faltan or len(subidas) < len(config.UNIVERSO_ROTACION) * 0.9:
+            log.warning("[broker] Rotación aplazada: solo hay datos de %d de %d activos.",
+                        len(subidas), len(config.UNIVERSO_ROTACION))
+            return
+        elegidos = strategy.elegir_rotacion(estado, "broker", subidas)
+        con_precio = {a["simbolo"] for a in base}
+        nuevos = {}
+        for e in elegidos:
+            if e["simbolo"] not in con_precio:
+                nuevos[e["simbolo"]] = prices.precio_broker(e["id"])
+    except Exception as e:
+        log.warning("[broker] Rotación aplazada: %s", e)
+        return
+    if not elegidos or not all(p and math.isfinite(p) for p in nuevos.values()):
+        log.warning("[broker] Rotación aplazada: falta el precio de algún elegido.")
+        return
+
+    for simbolo, precio in nuevos.items():
+        estado["precios"][simbolo] = {
+            "precio": precio, "wallet": "broker", "ts": storage.ahora()}
+    datos["rotacion"] = {"fecha": storage.ahora(), "marca": marca, "elegidos": elegidos}
+    log.info("[broker] Rotación: tocan %s.", ", ".join(
+        f"{e['simbolo']} ({e['subida'] * 100:+.0f} %)" for e in elegidos))
 
 
 def toca_escanear(estado):
@@ -252,6 +313,9 @@ def un_ciclo(estado):
 
     # Qué monedas del cubo seguro toca tener y cuáles esperan en efectivo.
     actualizar_tendencia(estado)
+
+    # Qué ocupa este mes los huecos que rotan en el bróker.
+    actualizar_rotacion(estado)
 
     # Mismo ritmo que el escáner: una vez por hora sobra.
     if toca_escanear(estado):

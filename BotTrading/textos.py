@@ -18,6 +18,7 @@ TEXTOS = {
         "ajuste_frecuencia": "La frecuencia se ajustó a {valor} días.",
         "ajuste_interes": "El interés se ajustó a {valor:.2f} %.",
         "ajuste_cuarentena": "La cuarentena se ajustó a {valor} días.",
+        "ajuste_rotacion": "La rotación se ajustó a {valor} meses.",
         "ajuste_tendencia": "El filtro de tendencia se ajustó a {valor} días.",
         "ajuste_max_posiciones": "El máximo de posiciones se ajustó a {valor}.",
 
@@ -46,6 +47,9 @@ TEXTOS = {
         "motivo_rebalanceo_baja": "rebalanceo: bajó por debajo de su peso",
         "motivo_tendencia_fuera": "tendencia: por debajo de su media, a esperar en efectivo",
         "motivo_tendencia_dentro": "tendencia: por encima de su media, entra en cartera",
+        "motivo_rotacion_entra": "rotación: es de los que más han subido, entra en cartera",
+        "motivo_rotacion_sale": "rotación: ya no le toca hueco, se vende",
+        "motivo_entrada_directa": "entrada: se compra sin esperar a que supere su media",
         "motivo_tendencia_mitad": "tendencia: supera solo una de sus dos medias, se tiene la mitad",
         "motivo_stop_perdida": "stop de pérdida ({desde_entrada:+.0f} %)",
         "motivo_desplome": "se desplomó {desde_maximo:.0f} % desde su máximo",
@@ -74,6 +78,12 @@ TEXTOS = {
                                "Su parte del dinero espera en efectivo hasta que se recuperen.",
         "aviso_tendencia_mitad": "{simbolos}: por encima de solo una de sus dos medias, así que "
                                  "la mitad de su dinero está invertida y la otra mitad espera.",
+        "aviso_sin_proteger": "{simbolos}: sin protección todavía. Se aguantan aunque bajen "
+                              "hasta que superen su media de {dias} días; desde entonces, si "
+                              "vuelven a caer por debajo, se venden.",
+
+        "aviso_rotacion": "Este mes toca tener {activos}: lo que más ha subido en {meses} meses. "
+                          "Se vuelve a mirar en {dias} días.",
 
         # --- prices.py ----------------------------------------------------
         "error_cripto": "cripto: {e}",
@@ -97,6 +107,7 @@ TEXTOS = {
         "ajuste_frecuencia": "The frequency was adjusted to {valor} days.",
         "ajuste_interes": "The interest rate was adjusted to {valor:.2f}%.",
         "ajuste_cuarentena": "The quarantine period was adjusted to {valor} days.",
+        "ajuste_rotacion": "The rotation was adjusted to {valor} months.",
         "ajuste_tendencia": "The trend filter was adjusted to {valor} days.",
         "ajuste_max_posiciones": "The maximum number of positions was adjusted to {valor}.",
 
@@ -125,6 +136,9 @@ TEXTOS = {
         "motivo_rebalanceo_baja": "rebalance: fell below its target weight",
         "motivo_tendencia_fuera": "trend: below its average, waiting in cash",
         "motivo_tendencia_dentro": "trend: above its average, added to the portfolio",
+        "motivo_rotacion_entra": "rotation: among the biggest risers, added to the portfolio",
+        "motivo_rotacion_sale": "rotation: no longer has a slot, sold",
+        "motivo_entrada_directa": "entry: bought without waiting for it to rise above its average",
         "motivo_tendencia_mitad": "trend: above only one of its two averages, holding half",
         "motivo_stop_perdida": "stop loss ({desde_entrada:+.0f}%)",
         "motivo_desplome": "dropped {desde_maximo:.0f}% from its peak",
@@ -153,6 +167,12 @@ TEXTOS = {
                                "share of the money waits in cash until they recover.",
         "aviso_tendencia_mitad": "{simbolos}: above only one of the two averages, so half of "
                                  "their money is invested and the other half waits.",
+        "aviso_sin_proteger": "{simbolos}: not protected yet. They are held even if they fall "
+                              "until they rise above their {dias}-day average; after that, they "
+                              "are sold if they drop back below it.",
+
+        "aviso_rotacion": "Holding {activos} this month: the biggest risers over {meses} months. "
+                          "Next check in {dias} days.",
 
         # --- prices.py ------------------------------------------------------
         "error_cripto": "crypto: {e}",

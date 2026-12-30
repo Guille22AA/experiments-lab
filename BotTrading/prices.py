@@ -104,6 +104,60 @@ def _euros_por_unidad(moneda, cambio):
     return valor
 
 
+def _leer_euros(ticker_yahoo, cambio):
+    """(precio en euros, euros por unidad de su moneda), o None sin datos."""
+    ticker = yf.Ticker(ticker_yahoo)
+    cierre = _ultimo_cierre(ticker.history(period="5d", interval="1d"))
+    moneda = (ticker.history_metadata or {}).get("currency")
+    # Sin saber la moneda es mejor quedarse con el último precio bueno que
+    # arriesgarse a convertirlo mal.
+    if not cierre or not moneda:
+        return None
+    euros = _euros_por_unidad(moneda, cambio)
+    return cierre * euros, euros
+
+
+def precio_broker(ticker_yahoo):
+    """Precio en euros de un solo valor, o None si Yahoo no lo da."""
+    leido = _leer_euros(ticker_yahoo, _cambio_eur_usd())
+    return leido[0] if leido else None
+
+
+def subidas_broker(meses):
+    """
+    {ticker: lo que ha subido en esos meses} de todo el universo de rotación.
+    Con dividendos incluidos: si no, los bonos parecerían no dar nada.
+    """
+    sesiones = meses * 21
+    datos = yf.download(
+        list(config.UNIVERSO_ROTACION), period="2y", interval="1d",
+        group_by="ticker", progress=False, auto_adjust=True, threads=True)
+    subidas = {}
+    for ticker in config.UNIVERSO_ROTACION:
+        try:
+            cierres = datos[ticker]["Close"].dropna()
+        except KeyError:
+            continue
+        if len(cierres) > sesiones:
+            subidas[ticker] = float(cierres.iloc[-1] / cierres.iloc[-1 - sesiones] - 1)
+    return subidas
+
+
+def _a_valorar_broker(estado):
+    """
+    Todo lo que necesita precio: la lista del usuario (la referencia la sigue
+    usando aunque haya rotado), lo elegido en la rotación y lo que aún quede
+    en cartera por vender.
+    """
+    activos = {a["simbolo"]: a["id"] for a in config.activos_de(estado, "broker")}
+    for a in config.activos_en_juego(estado, "broker"):
+        activos.setdefault(a["simbolo"], a["id"])
+    for p in estado["wallets"]["broker"]["posiciones"]:
+        if p["cubo"] == "seguro":
+            activos.setdefault(p["simbolo"], p["id_fuente"])
+    return activos
+
+
 def precios_broker(estado):
     """
     Devuelve {simbolo: precio_en_euros}. De paso corrige, una sola vez, las
@@ -111,21 +165,16 @@ def precios_broker(estado):
     """
     cambio = _cambio_eur_usd()
     resultado = {}
-    for activo in config.activos_de(estado, "broker"):
+    for simbolo, ticker_yahoo in _a_valorar_broker(estado).items():
         try:
-            ticker = yf.Ticker(activo["id"])
-            cierre = _ultimo_cierre(ticker.history(period="5d", interval="1d"))
-            moneda = (ticker.history_metadata or {}).get("currency")
-            # Sin saber la moneda es mejor quedarse con el último precio
-            # bueno que arriesgarse a convertirlo mal.
-            if not cierre or not moneda:
-                log.warning("Yahoo no devolvió datos para %s", activo["simbolo"])
+            leido = _leer_euros(ticker_yahoo, cambio)
+            if not leido:
+                log.warning("Yahoo no devolvió datos para %s", simbolo)
                 continue
-            euros = _euros_por_unidad(moneda, cambio)
-            resultado[activo["simbolo"]] = cierre * euros
-            storage.corregir_divisa(estado, activo["simbolo"], euros * cambio)
+            resultado[simbolo], euros = leido
+            storage.corregir_divisa(estado, simbolo, euros * cambio)
         except Exception as e:
-            log.warning("Fallo leyendo %s: %s", activo["simbolo"], e)
+            log.warning("Fallo leyendo %s: %s", simbolo, e)
     return resultado
 
 

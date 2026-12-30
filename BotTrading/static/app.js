@@ -51,7 +51,8 @@ const TEXTOS = {
       activosBoton: "Activos", activosAria: n => `Activos vigilados en ${n}`,
       ajustesBoton: "Ajustes", ajustesAria: n => `Ajustes de ${n}`,
       diagTitulo: "Esta configuración no puede funcionar del todo",
-      tendenciaTitulo: "Esperando en efectivo a propósito",
+      tendenciaTitulo: "Filtro de tendencia",
+      rotacionTitulo: "Activos que rotan",
       sobreAportado: a => `sobre ${a} aportados`,
       reparto: "REPARTO ACTUAL", resumen: "RESUMEN", evolucion: "EVOLUCIÓN",
       historialTitulo: "HISTORIAL", posicionesTitulo: "POSICIONES ABIERTAS", preciosTitulo: "PRECIOS VIGILADOS",
@@ -108,10 +109,12 @@ const TEXTOS = {
         ayuda: "Cuánto de esta wallet se juega en lo arriesgado. El resto va al cubo seguro." },
       umbralRebalanceo: { etiqueta: "Margen antes de rebalancear",
         ayuda: "Cuánto tiene que desviarse algo antes de que el bot actúe. Cuanto más bajo, más opera y más comisiones paga." },
-      tendenciaDias: { etiqueta: "Filtro de tendencia · media lenta",
-        ayuda: "Cada moneda se tiene solo mientras está por encima de su media de estos días; si no, su dinero espera en efectivo. Recorta las caídas grandes, pero llega tarde a las subidas. En 0 se apaga el filtro entero; si no, el mínimo es 20." },
-      tendenciaDiasRapida: { etiqueta: "Filtro de tendencia · media rápida",
-        ayuda: "La mitad del dinero de cada moneda sigue esta media, más corta: entra antes en los rebotes, pero se equivoca más veces. En 0, todo el dinero sigue la media lenta; si no, el mínimo es 20." },
+      tendenciaDias: { etiqueta: "Filtro de tendencia · media",
+        ayuda: "Una moneda nueva se compra al momento y se aguanta hasta que supera su media de estos días. Desde entonces se tiene solo mientras siga por encima; si no, su dinero espera en efectivo. Cuantos más días, menos falsas alarmas, pero más tarde llega a las subidas. En 0 se apaga el filtro entero; si no, el mínimo es 20." },
+      tendenciaDiasRapida: { etiqueta: "Filtro de tendencia · segunda media (opcional)",
+        ayuda: "Si la activas, la mitad del dinero de cada moneda sigue esta media y la otra mitad la de arriba. En 0, todo el dinero sigue la de arriba; si no, el mínimo es 20." },
+      rotacionMeses: { etiqueta: "Rotación · meses que se miran",
+        ayuda: "Una vez al mes, los activos marcados como «rota» se cambian por los que más han subido en estos meses, entre 36 fondos de países, sectores y materias primas. En 0 se apaga y vuelven los de tu lista; si no, el mínimo es 3." },
       aportacionImporte: { etiqueta: "Aportación periódica",
         ayuda: "Dinero nuevo que entra cada cierto tiempo, como un plan de inversión. Va entero al cubo seguro. En 0 está desactivada." },
       aportacionDias: { etiqueta: "Cada cuántos días", ayuda: "30 equivale a una aportación mensual." },
@@ -158,6 +161,7 @@ const TEXTOS = {
             "peso y vigila que no se desvíen. El identificador es el id de CoinGecko para " +
             "cripto (p. ej. «cardano») o el ticker de Yahoo Finance para bróker (p. ej. «AAPL»). " +
             "No se puede quitar uno con una posición abierta.",
+      rota: "rota", rotaAyuda: "Una vez al mes se cambia por uno de los que más han subido",
       anadir: "+ Añadir activo",
       confirmarDefecto: n => `¿Devolver ${n} a sus activos por defecto?`,
       minimoUno: "Tiene que quedar al menos un activo.",
@@ -211,7 +215,8 @@ const TEXTOS = {
       activosBoton: "Assets", activosAria: n => `Assets watched in ${n}`,
       ajustesBoton: "Settings", ajustesAria: n => `Settings for ${n}`,
       diagTitulo: "This configuration can't fully work",
-      tendenciaTitulo: "Waiting in cash on purpose",
+      tendenciaTitulo: "Trend filter",
+      rotacionTitulo: "Rotating assets",
       sobreAportado: a => `out of ${a} contributed`,
       reparto: "CURRENT ALLOCATION", resumen: "SUMMARY", evolucion: "PERFORMANCE",
       historialTitulo: "HISTORY", posicionesTitulo: "OPEN POSITIONS", preciosTitulo: "WATCHED PRICES",
@@ -268,10 +273,12 @@ const TEXTOS = {
         ayuda: "How much of this wallet is put into the risky side. The rest goes to the core bucket." },
       umbralRebalanceo: { etiqueta: "Margin before rebalancing",
         ayuda: "How far something has to drift before the bot acts. Lower means it trades more and pays more fees." },
-      tendenciaDias: { etiqueta: "Trend filter · slow average",
-        ayuda: "Each coin is held only while it's above its average over this many days; otherwise its money waits in cash. It softens big drops but gets in late on rallies. At 0 the whole filter is off; otherwise the minimum is 20." },
-      tendenciaDiasRapida: { etiqueta: "Trend filter · fast average",
-        ayuda: "Half of each coin's money follows this shorter average: it gets into rebounds sooner, but it's wrong more often. At 0, all the money follows the slow average; otherwise the minimum is 20." },
+      tendenciaDias: { etiqueta: "Trend filter · average",
+        ayuda: "A new coin is bought right away and held until it rises above its average over this many days. From then on it's held only while it stays above; otherwise its money waits in cash. More days mean fewer false alarms but later entries into rallies. At 0 the whole filter is off; otherwise the minimum is 20." },
+      tendenciaDiasRapida: { etiqueta: "Trend filter · second average (optional)",
+        ayuda: "If you turn it on, half of each coin's money follows this average and the other half the one above. At 0, all the money follows the one above; otherwise the minimum is 20." },
+      rotacionMeses: { etiqueta: "Rotation · months to look back",
+        ayuda: "Once a month, the assets marked as \"rotates\" are swapped for the biggest risers over this many months, out of 36 country, sector and commodity funds. At 0 it's off and the ones on your list come back; otherwise the minimum is 3." },
       aportacionImporte: { etiqueta: "Recurring contribution",
         ayuda: "New money added on a schedule, like a recurring investment plan. It all goes to the core bucket. At 0 it's disabled." },
       aportacionDias: { etiqueta: "Every how many days", ayuda: "30 is roughly a monthly contribution." },
@@ -318,6 +325,7 @@ const TEXTOS = {
             "weight and keeps them from drifting. The identifier is the CoinGecko id for " +
             "crypto (e.g. \"cardano\") or the Yahoo Finance ticker for broker assets " +
             "(e.g. \"AAPL\"). You can't remove one that has an open position.",
+      rota: "rotates", rotaAyuda: "Swapped once a month for one of the biggest risers",
       anadir: "+ Add asset",
       confirmarDefecto: n => `Reset ${n} to its default assets?`,
       minimoUno: "At least one asset has to remain.",
@@ -574,6 +582,12 @@ function pintarWallet(clave, w) {
         <div class="diag-linea">${w.aviso_tendencia}</div>
       </div>` : ""}
 
+    ${w.aviso_rotacion ? `
+      <div class="diagnostico informativo">
+        <div class="diag-titulo">${T.wallet.rotacionTitulo}</div>
+        <div class="diag-linea">${w.aviso_rotacion}</div>
+      </div>` : ""}
+
     <div class="bloque">
       <h3>${T.wallet.reparto}</h3>
       ${barraCubos(w)}
@@ -767,6 +781,11 @@ const CAMPOS_TENDENCIA = [
     desde: a => a.tendencia_dias_rapida },
 ];
 
+// Solo bróker: en cripto, cambiar a lo que más sube perdía dinero.
+const CAMPO_ROTACION = { campo: "rotacion_meses", etiqueta: T.campos.rotacionMeses.etiqueta,
+  sufijo: "m", min: 0, max: 18, paso: 1, ayuda: T.campos.rotacionMeses.ayuda,
+  desde: a => a.rotacion_meses };
+
 const CAMPOS_APORTACION = [
   { campo: "aportacion_importe", etiqueta: T.campos.aportacionImporte.etiqueta, sufijo: "€",
     min: 0, max: 100000, paso: 5, ayuda: T.campos.aportacionImporte.ayuda,
@@ -896,6 +915,7 @@ async function abrirAjustes(wallet) {
 
         ${CAMPOS_BASICOS.map(d => fila(d, ajustes)).join("")}
         ${"tendencia_dias" in ajustes ? CAMPOS_TENDENCIA.filter(d => d.campo in ajustes).map(d => fila(d, ajustes)).join("") : ""}
+        ${"rotacion_meses" in ajustes ? fila(CAMPO_ROTACION, ajustes) : ""}
 
         <details class="avanzado">
           <summary>${T.ajustesModal.dineroNuevo}</summary>
@@ -1078,12 +1098,14 @@ document.addEventListener("click", ev => {
 
 /* ==================== PANEL DE ACTIVOS (cubo seguro) ==================== */
 
-function filaActivo(a = {}) {
+function filaActivo(wallet, a = {}) {
   return `<div class="activos-fila">
     <input class="simbolo" type="text" placeholder="BTC" maxlength="10" value="${a.simbolo || ""}">
     <input class="id-fuente" type="text" placeholder="${T.activosModal.placeholderId}" value="${a.id || ""}">
     <input class="nombre" type="text" placeholder="${T.activosModal.placeholderNombre}" value="${a.nombre || ""}">
     <input class="peso" type="number" min="0.1" max="10" step="0.1" value="${a.peso ?? 1}">
+    ${wallet === "broker" ? `<label class="rota" title="${T.activosModal.rotaAyuda}">
+      <input type="checkbox" ${a.rota ? "checked" : ""}>${T.activosModal.rota}</label>` : ""}
     <button class="activos-quitar" type="button" title="${T.activosModal.quitar}" aria-label="${T.activosModal.quitarActivo}">✕</button>
   </div>`;
 }
@@ -1114,7 +1136,7 @@ async function abrirActivos(wallet) {
       <div class="modal-cuerpo">
         <p class="modal-nota">${T.activosModal.nota}</p>
         <div class="activos-lista">
-          ${activos.map(a => filaActivo(a)).join("")}
+          ${activos.map(a => filaActivo(wallet, a)).join("")}
         </div>
         <button type="button" class="activos-anadir">${T.activosModal.anadir}</button>
         <div class="modal-aviso" id="aviso-activos" style="display:none"></div>
@@ -1146,7 +1168,7 @@ async function abrirActivos(wallet) {
   });
 
   modal.querySelector(".activos-anadir").onclick = () => {
-    lista.insertAdjacentHTML("beforeend", filaActivo());
+    lista.insertAdjacentHTML("beforeend", filaActivo(wallet));
   };
 
   fondo.addEventListener("click", e => { if (e.target === fondo) cerrar(); });
@@ -1169,6 +1191,7 @@ async function abrirActivos(wallet) {
       id: f.querySelector(".id-fuente").value,
       nombre: f.querySelector(".nombre").value,
       peso: parseFloat(f.querySelector(".peso").value) || 1,
+      rota: f.querySelector(".rota input")?.checked || false,
     }));
 
     ev.target.disabled = true;
