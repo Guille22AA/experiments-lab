@@ -28,7 +28,7 @@ const TEXTOS = {
     },
     posiciones: {
       vacio: "Sin posiciones abiertas.",
-      activo: "ACTIVO", cubo: "CUBO", puesto: "PUESTO", valeAhora: "VALE AHORA", resultado: "RESULTADO",
+      activo: "ACTIVO", puesto: "PUESTO", valeAhora: "VALE AHORA", resultado: "RESULTADO",
     },
     precios: { sinDatos: "sin datos" },
     decisiones: {
@@ -47,17 +47,16 @@ const TEXTOS = {
       actualizado: cuando => `Actualizado ${cuando}`,
     },
     wallet: {
-      independiente: "wallet independiente",
       activosBoton: "Activos", activosAria: n => `Activos vigilados en ${n}`,
       ajustesBoton: "Ajustes", ajustesAria: n => `Ajustes de ${n}`,
       diagTitulo: "Esta configuración no puede funcionar del todo",
       tendenciaTitulo: "Filtro de tendencia",
       rotacionTitulo: "Activos que rotan",
       sobreAportado: a => `sobre ${a} aportados`,
-      reparto: "REPARTO ACTUAL", resumen: "RESUMEN", evolucion: "EVOLUCIÓN",
-      historialTitulo: "HISTORIAL", posicionesTitulo: "POSICIONES ABIERTAS", preciosTitulo: "PRECIOS VIGILADOS",
-      decisionesTitulo: "¿HAN SALIDO BIEN SUS DECISIONES?",
-      candidatosTitulo: "CANDIDATOS DEL SATÉLITE AHORA MISMO",
+      costesTitulo: "Costes, efectivo y reparto",
+      historialTitulo: "Historial", posicionesTitulo: "QUÉ TIENE AHORA", preciosTitulo: "Precios vigilados",
+      decisionesTitulo: "¿Han salido bien sus decisiones?",
+      candidatosTitulo: "Candidatos del satélite",
       efectivoNucleo: "Efectivo · cubo seguro", efectivoSatelite: "Efectivo · cubo lotería",
       comisiones: "Comisiones pagadas", intereses: "Intereses del efectivo",
       deslizamiento: "Deslizamiento pagado", plusvalias: "Plusvalías realizadas",
@@ -65,9 +64,12 @@ const TEXTOS = {
       reponerEtiqueta: "Cubo lotería: ", reponerObjetivo: o => ` de ${o} objetivo`,
       reponerLlevas: "Llevas ", reponerAviso: " repuestos a mano en este cubo.\n            El bot nunca lo rellena solo.",
       reponerBoton: "Reponer…",
-      comparativaTxt: "Frente a comprar y no tocar nada:\n          ",
+      comparativaTxt: "Frente a comprar y no tocar nada: ",
       comparativaAviso: (total, ref) => `El bot lleva ${total}; sin hacer nada tendrías\n          ${ref}. Con pocas semanas esto no significa nada todavía.`,
       bolsaCerrada: "La bolsa cierra de noche y fines de semana: la curva se queda plana, no es un fallo.",
+      efectivoLibre: "Efectivo sin invertir",
+      pistaCompra: "compra", pistaVenta: "venta", pistaActivos: "activos",
+      pistaComisiones: "en comisiones", pistaNinguno: "ninguno ahora", pistaSinOperar: "sin operaciones",
     },
     reponerPrompt: {
       texto: "¿Cuánto quieres pasar del cubo seguro al cubo lotería?\n\n" +
@@ -192,7 +194,7 @@ const TEXTOS = {
     },
     posiciones: {
       vacio: "No open positions.",
-      activo: "ASSET", cubo: "BUCKET", puesto: "PUT IN", valeAhora: "WORTH NOW", resultado: "RESULT",
+      activo: "ASSET", puesto: "PUT IN", valeAhora: "WORTH NOW", resultado: "RESULT",
     },
     precios: { sinDatos: "no data" },
     decisiones: {
@@ -211,17 +213,16 @@ const TEXTOS = {
       actualizado: cuando => `Updated ${cuando}`,
     },
     wallet: {
-      independiente: "independent wallet",
       activosBoton: "Assets", activosAria: n => `Assets watched in ${n}`,
       ajustesBoton: "Settings", ajustesAria: n => `Settings for ${n}`,
       diagTitulo: "This configuration can't fully work",
       tendenciaTitulo: "Trend filter",
       rotacionTitulo: "Rotating assets",
       sobreAportado: a => `out of ${a} contributed`,
-      reparto: "CURRENT ALLOCATION", resumen: "SUMMARY", evolucion: "PERFORMANCE",
-      historialTitulo: "HISTORY", posicionesTitulo: "OPEN POSITIONS", preciosTitulo: "WATCHED PRICES",
-      decisionesTitulo: "DID ITS DECISIONS WORK OUT?",
-      candidatosTitulo: "SATELLITE CANDIDATES RIGHT NOW",
+      costesTitulo: "Costs, cash and allocation",
+      historialTitulo: "History", posicionesTitulo: "WHAT IT HOLDS NOW", preciosTitulo: "Watched prices",
+      decisionesTitulo: "Did its decisions pay off?",
+      candidatosTitulo: "Satellite candidates",
       efectivoNucleo: "Cash · core bucket", efectivoSatelite: "Cash · satellite bucket",
       comisiones: "Fees paid", intereses: "Interest earned",
       deslizamiento: "Slippage paid", plusvalias: "Realized gains",
@@ -229,9 +230,12 @@ const TEXTOS = {
       reponerEtiqueta: "Satellite bucket: ", reponerObjetivo: o => ` of ${o} target`,
       reponerLlevas: "You've topped up ", reponerAviso: " into this bucket by hand.\n            The bot never refills it on its own.",
       reponerBoton: "Top up…",
-      comparativaTxt: "Versus buying and holding:\n          ",
+      comparativaTxt: "Versus buying and holding: ",
       comparativaAviso: (total, ref) => `The bot has ${total}; doing nothing you'd have\n          ${ref}. After just a few weeks this doesn't mean much yet.`,
       bolsaCerrada: "The market closes overnight and on weekends: the line goes flat, that's not a bug.",
+      efectivoLibre: "Uninvested cash",
+      pistaCompra: "buy", pistaVenta: "sell", pistaActivos: "assets",
+      pistaComisiones: "in fees", pistaNinguno: "none right now", pistaSinOperar: "no trades",
     },
     reponerPrompt: {
       texto: "How much do you want to move from the core bucket to the satellite bucket?\n\n" +
@@ -471,21 +475,35 @@ function tablaHistorial(w) {
 }
 
 function tablaPosiciones(w) {
-  if (!w.posiciones.length) {
+  const efectivo = w.efectivo_seguro + w.efectivo_loteria;
+  if (!w.posiciones.length && efectivo < 0.01) {
     return `<div class="marco"><div class="vacio">${T.posiciones.vacio}</div></div>`;
   }
-  const filas = w.posiciones.map(p => `<tr>
-      <td>${p.simbolo}</td>
-      <td>${p.cubo === "loteria" ? T.cubos.satelite : T.cubos.nucleo}</td>
+  const nombres = Object.fromEntries(w.activos.map(a => [a.simbolo, a.nombre]));
+  // Primero el cubo seguro, en el orden de la lista de activos. No por valor:
+  // las filas bailarían de sitio cada vez que cambiara un céntimo.
+  const puesto = p => (p.cubo === "loteria" ? 1000 : w.activos.findIndex(a => a.simbolo === p.simbolo));
+  const orden = [...w.posiciones].sort((a, b) => puesto(a) - puesto(b));
+  const filas = orden.map(p => {
+    const satelite = p.cubo === "loteria";
+    const nombre = nombres[p.simbolo];
+    return `<tr>
+      <td><i class="marca ${satelite ? "loteria" : "seguro"}" role="img"
+            aria-label="${satelite ? T.cubos.satelite : T.cubos.nucleo}"
+            title="${satelite ? T.cubos.satelite : T.cubos.nucleo}"></i>${nombre || p.simbolo}${
+            nombre && nombre !== p.simbolo ? ` <span class="simbolo-menor">${p.simbolo}</span>` : ""}</td>
       <td class="der num">${eur(p.importe)}</td>
       <td class="der num">${eur(p.valor_actual)}</td>
       <td class="der">${marca(p.pl_pct, pct(p.pl_pct))}</td>
-    </tr>`).join("");
+    </tr>`;
+  }).join("");
   return `<div class="marco"><table><thead><tr>
-      <th>${T.posiciones.activo}</th><th>${T.posiciones.cubo}</th>
+      <th>${T.posiciones.activo}</th>
       <th class="der">${T.posiciones.puesto}</th><th class="der">${T.posiciones.valeAhora}</th>
       <th class="der">${T.posiciones.resultado}</th>
-    </tr></thead><tbody>${filas}</tbody></table></div>`;
+    </tr></thead><tbody>${filas}
+    ${efectivo >= 0.01 ? `<tr class="fila-efectivo"><td colspan="2">${T.wallet.efectivoLibre}</td>
+      <td class="der num">${eur(efectivo)}</td><td></td></tr>` : ""}</tbody></table></div>`;
 }
 
 function tablaPrecios(w) {
@@ -496,26 +514,29 @@ function tablaPrecios(w) {
   return `<div class="marco"><table><tbody>${filas}</tbody></table></div>`;
 }
 
+const CLASE_VEREDICTO = { bien: "sube", mal: "baja", igual: "neutro" };
+
+function recuentoDecisiones(w) {
+  return ["bien", "mal", "igual"].map(v => {
+    const n = w.decisiones.filter(d => d.veredicto === v).length;
+    return `<span class="${CLASE_VEREDICTO[v]}">${n} ${T.decisiones[v]}</span>`;
+  }).join(" · ");
+}
+
 function tablaDecisiones(w) {
   if (!w.decisiones.length) {
     return `<div class="marco"><div class="vacio">${T.decisiones.vacio}</div></div>`;
   }
-  const clases = { bien: "sube", mal: "baja", igual: "neutro" };
-  const cuenta = ["bien", "mal", "igual"].map(v => {
-    const n = w.decisiones.filter(d => d.veredicto === v).length;
-    return `<span class="${clases[v]}">${n} ${T.decisiones[v]}</span>`;
-  }).join(" · ");
   const filas = w.decisiones.map(d => `<tr class="${d.tipo}">
       <td class="num">${fecha(d.ts)}</td>
       <td>${d.tipo === "compra" ? T.decisiones.comprar : T.decisiones.vender} ${d.simbolo}${d.cerrada ? ` <span class="neutro">· ${T.decisiones.cerrada}</span>` : ""}</td>
       ${d.veredicto === null
         ? `<td class="der neutro" colspan="2">${T.decisiones.sinPrecio}</td>`
         : `<td class="der num">${d.cambio_pct > 0 ? "+" : ""}${pct(d.cambio_pct)}</td>
-      <td class="der num"><span class="${clases[d.veredicto]}">${eur(d.resultado)} · ${T.decisiones[d.veredicto]}</span></td>`}
+      <td class="der num"><span class="${CLASE_VEREDICTO[d.veredicto]}">${eur(d.resultado)} · ${T.decisiones[d.veredicto]}</span></td>`}
     </tr>
     <tr class="motivo-fila"><td colspan="4" class="motivo">${d.motivo || ""}</td></tr>`).join("");
-  return `<div class="recuento num">${cuenta}</div>
-    <div class="marco scroll alto"><table><thead><tr>
+  return `<div class="marco scroll"><table><thead><tr>
       <th>${T.decisiones.fecha}</th><th>${T.decisiones.decision}</th>
       <th class="der">${T.decisiones.despues}</th><th class="der">${T.decisiones.resultado}</th>
     </tr></thead><tbody>${filas}</tbody></table></div>`;
@@ -537,29 +558,74 @@ function tablaCandidatos(w) {
     </tr></thead><tbody>${filas}</tbody></table></div>`;
 }
 
+/* --- Secciones plegables ---------------------------------------------
+   Plegadas de entrada. Cada una enseña al lado del título su dato clave
+   (la "pista"), para no tener que abrirla. Lo que se deja abierto se
+   recuerda en este navegador. */
+const CLAVE_ABIERTAS = "panel-abiertas";
+
+function leerAbiertas() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(CLAVE_ABIERTAS)) || []);
+  } catch (e) {
+    return new Set();       // sin almacenamiento, simplemente no se recuerda
+  }
+}
+
+const ABIERTAS = leerAbiertas();
+
+function plegable(id, titulo, pista, contenido) {
+  return `<details class="plegable" data-id="${id}" ${ABIERTAS.has(id) ? "open" : ""}>
+      <summary><span class="pleg-titulo">${titulo}</span><span class="pleg-pista num">${pista}</span></summary>
+      <div class="pleg-cuerpo">${contenido}</div>
+    </details>`;
+}
+
+// "toggle" no sube por el árbol: hay que escucharlo en la fase de captura.
+document.addEventListener("toggle", ev => {
+  const id = ev.target.dataset?.id;
+  if (!id || !ev.target.isConnected) return;
+  if (ev.target.open) ABIERTAS.add(id); else ABIERTAS.delete(id);
+  try { localStorage.setItem(CLAVE_ABIERTAS, JSON.stringify([...ABIERTAS])); } catch (e) { /* da igual */ }
+}, true);
+
+/* La curva del bróker se queda plana cuando la bolsa no abre. Solo se avisa
+   entonces: de noche (hora local) o en fin de semana. */
+function bolsaCerradaAhora() {
+  const ahora = new Date();
+  return ahora.getDay() % 6 === 0 || ahora.getHours() >= 22 || ahora.getHours() < 9;
+}
+
+function pistaHistorial(w) {
+  const o = w.historial[0];
+  if (!o) return T.wallet.pistaSinOperar;
+  return `${fecha(o.ts)} · ${o.tipo === "compra" ? T.wallet.pistaCompra : T.wallet.pistaVenta} ${o.simbolo}`;
+}
+
 function pintarWallet(clave, w) {
   const s = signo(w.resultado);
   const pctRes = w.aportado ? (w.resultado / w.aportado) * 100 : 0;
-  const cerrado = clave === "broker"
-    ? `<div class="aviso">${T.wallet.bolsaCerrada}</div>`
-    : "";
+  // Con el satélite apagado y vacío, todo lo suyo sobra.
+  const haySatelite = w.reparto_objetivo.loteria > 0 || w.loteria > 0.01;
+  const seccion = (id, ...resto) => plegable(`${clave}-${id}`, ...resto);
 
   return `
     <header>
       <h2><span class="pip"></span>${NOMBRES[clave]}</h2>
       <div class="cabecera-dcha">
-        <span class="etiqueta">${T.wallet.independiente}</span>
-        <button class="engranaje" data-activos="${clave}" title="${T.wallet.activosBoton}" aria-label="${T.wallet.activosAria(NOMBRES[clave])}">
+        <button class="engranaje" data-activos="${clave}" aria-label="${T.wallet.activosAria(NOMBRES[clave])}">
           <svg viewBox="0 0 16 16" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.3">
             <circle cx="6.1" cy="6.1" r="4.3"/><circle cx="9.9" cy="9.9" r="4.3"/>
           </svg>
+          <span>${T.wallet.activosBoton}</span>
         </button>
-        <button class="engranaje" data-ajustes="${clave}" title="${T.wallet.ajustesBoton}" aria-label="${T.wallet.ajustesAria(NOMBRES[clave])}">
+        <button class="engranaje" data-ajustes="${clave}" aria-label="${T.wallet.ajustesAria(NOMBRES[clave])}">
           <svg viewBox="0 0 16 16" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round">
             <line x1="2" y1="4" x2="14" y2="4"/><circle cx="10" cy="4" r="1.6" style="fill:currentColor;stroke:none"/>
             <line x1="2" y1="8" x2="14" y2="8"/><circle cx="5.3" cy="8" r="1.6" style="fill:currentColor;stroke:none"/>
             <line x1="2" y1="12" x2="14" y2="12"/><circle cx="11" cy="12" r="1.6" style="fill:currentColor;stroke:none"/>
           </svg>
+          <span>${T.wallet.ajustesBoton}</span>
         </button>
       </div>
     </header>
@@ -569,6 +635,8 @@ function pintarWallet(clave, w) {
       ${marca(w.resultado, `${eur(w.resultado)} (${pct(pctRes)})`)}
       <span class="neutro">${T.wallet.sobreAportado(eur(w.aportado))}</span>
     </div>
+    ${w.referencia ? `
+    <div class="frente">${T.wallet.comparativaTxt}${marca(w.total - w.referencia, eur(w.total - w.referencia))}</div>` : ""}
 
     ${(w.diagnostico || []).length ? `
       <div class="diagnostico">
@@ -576,25 +644,32 @@ function pintarWallet(clave, w) {
         ${w.diagnostico.map(t => `<div class="diag-linea">${t}</div>`).join("")}
       </div>` : ""}
 
-    ${w.aviso_tendencia ? `
-      <div class="diagnostico informativo">
-        <div class="diag-titulo">${T.wallet.tendenciaTitulo}</div>
-        <div class="diag-linea">${w.aviso_tendencia}</div>
-      </div>` : ""}
-
-    ${w.aviso_rotacion ? `
-      <div class="diagnostico informativo">
-        <div class="diag-titulo">${T.wallet.rotacionTitulo}</div>
-        <div class="diag-linea">${w.aviso_rotacion}</div>
-      </div>` : ""}
-
     <div class="bloque">
-      <h3>${T.wallet.reparto}</h3>
-      ${barraCubos(w)}
+      ${grafica(w.grafica, clave)}
+      ${clave === "broker" && bolsaCerradaAhora() ? `<div class="aviso">${T.wallet.bolsaCerrada}</div>` : ""}
     </div>
 
     <div class="bloque">
-      <h3>${T.wallet.resumen}</h3>
+      <h3 class="con-leyenda">${T.wallet.posicionesTitulo}${haySatelite ? `
+        <span><i class="marca seguro"></i>${T.cubos.nucleo}<i class="marca loteria"></i>${T.cubos.satelite}</span>` : ""}</h3>
+      ${tablaPosiciones(w)}
+    </div>
+
+    <div class="bloque plegables">
+      ${w.aviso_tendencia ? seccion("tendencia", T.wallet.tendenciaTitulo, w.aviso_tendencia.split(". ")[0],
+        `<p class="modal-nota">${w.aviso_tendencia}</p>`) : ""}
+
+      ${w.aviso_rotacion ? seccion("rotacion", T.wallet.rotacionTitulo,
+        w.activos.filter(a => a.ticker).map(a => a.nombre).join(", "),
+        `<p class="modal-nota">${w.aviso_rotacion}</p>`) : ""}
+
+      ${w.decisiones ? seccion("decisiones", T.wallet.decisionesTitulo, recuentoDecisiones(w),
+        `<p class="modal-nota">${T.decisiones.nota}</p>${tablaDecisiones(w)}`) : ""}
+
+      ${seccion("historial", T.wallet.historialTitulo, pistaHistorial(w), tablaHistorial(w))}
+
+      ${seccion("costes", T.wallet.costesTitulo, `${eur(w.comisiones)} ${T.wallet.pistaComisiones}`, `
+      ${barraCubos(w)}
       <div class="cifras">
         <div class="cifra"><span>${T.wallet.efectivoNucleo}</span><strong class="num">${eur(w.efectivo_seguro)}</strong></div>
         <div class="cifra"><span>${T.wallet.efectivoSatelite}</span><strong class="num">${eur(w.efectivo_loteria)}</strong></div>
@@ -605,6 +680,8 @@ function pintarWallet(clave, w) {
         <div class="cifra"><span>${T.wallet.impuesto}</span><strong class="num baja">${eur(w.impuesto)}</strong></div>
         <div class="cifra"><span>${T.wallet.aciertosFallos}</span><strong class="num"><span class="sube">${w.aciertos}</span> / <span class="baja">${w.fallos}</span></strong></div>
       </div>
+      ${w.referencia ? `<div class="aviso">${T.wallet.comparativaAviso(eur(w.total), eur(w.referencia))}</div>` : ""}
+      ${haySatelite ? `
       <div class="reponer">
         <div>
           <div class="reponer-txt">${T.wallet.reponerEtiqueta}<b class="num">${eur(w.loteria)}</b>${T.wallet.reponerObjetivo(eur(w.total * w.reparto_objetivo.loteria / 100))}</div>
@@ -612,58 +689,37 @@ function pintarWallet(clave, w) {
         </div>
         <button class="btn-reponer" data-wallet="${clave}">${T.wallet.reponerBoton}</button>
       </div>
-    </div>
+      ` : ""}`)}
 
-    ${w.referencia ? `
-    <div class="comparativa">
-      <div>
-        <div class="comp-txt">${T.wallet.comparativaTxt}
-          <b>${marca(w.total - w.referencia, eur(w.total - w.referencia))}</b></div>
-        <div class="comp-aviso">${T.wallet.comparativaAviso(eur(w.total), eur(w.referencia))}</div>
-      </div>
-    </div>` : ""}
+      ${seccion("precios", T.wallet.preciosTitulo, `${w.activos.length} ${T.wallet.pistaActivos}`, tablaPrecios(w))}
 
-    <div class="bloque">
-      <div class="paralelo">
-        <div>
-          <h3>${T.wallet.evolucion}</h3>
-          ${grafica(w.grafica, clave)}
-          ${cerrado}
-        </div>
-        <div>
-          <h3>${T.wallet.historialTitulo}</h3>
-          ${tablaHistorial(w)}
-        </div>
-      </div>
-    </div>
-
-    <div class="bloque">
-      <div class="paralelo">
-        <div>
-          <h3>${T.wallet.posicionesTitulo}</h3>
-          ${tablaPosiciones(w)}
-        </div>
-        <div>
-          <h3>${T.wallet.preciosTitulo}</h3>
-          ${tablaPrecios(w)}
-        </div>
-      </div>
-    </div>
-
-    ${w.decisiones ? `
-    <div class="bloque">
-      <h3>${T.wallet.decisionesTitulo}</h3>
-      <p class="modal-nota">${T.decisiones.nota}</p>
-      ${tablaDecisiones(w)}
-    </div>` : ""}
-
-    <div class="bloque">
-      <h3>${T.wallet.candidatosTitulo}</h3>
+      ${seccion("candidatos", T.wallet.candidatosTitulo, w.candidatos.length || T.wallet.pistaNinguno, `
       <p class="modal-nota">${T.candidatos.nota}</p>
       ${tablaCandidatos(w)}
-      ${w.candidatos_actualizado ? `<div class="aviso">${T.candidatos.actualizado(fechaHora(w.candidatos_actualizado))}</div>` : ""}
+      ${w.candidatos_actualizado ? `<div class="aviso">${T.candidatos.actualizado(fechaHora(w.candidatos_actualizado))}</div>` : ""}`)}
     </div>
   `;
+}
+
+/* Cambia el contenido de una wallet sin que se note: si no hay nada nuevo no
+   toca la página y, si lo hay, deja cada tabla por donde se iba leyendo y el
+   foco del teclado donde estaba. */
+const PINTADO = {};
+
+function ponerWallet(clave, html) {
+  if (PINTADO[clave] === html) return;
+  PINTADO[clave] = html;
+  const caja = document.getElementById("wallet-" + clave);
+  const seccionDe = el => el.closest(".plegable")?.dataset.id;
+
+  const alturas = {};
+  caja.querySelectorAll(".plegable .scroll").forEach(el => { alturas[seccionDe(el)] = el.scrollTop; });
+  const foco = caja.contains(document.activeElement) && document.activeElement.matches("summary")
+    ? seccionDe(document.activeElement) : null;
+
+  caja.innerHTML = html;
+  caja.querySelectorAll(".plegable .scroll").forEach(el => { el.scrollTop = alturas[seccionDe(el)] || 0; });
+  if (foco) caja.querySelector(`[data-id="${foco}"] summary`)?.focus({ preventScroll: true });
 }
 
 let ULTIMO_ESTADO = null;
@@ -709,7 +765,7 @@ async function refrescar() {
 
   for (const clave of ["crypto", "broker"]) {
     const w = datos.wallets[clave];
-    if (w) document.getElementById("wallet-" + clave).innerHTML = pintarWallet(clave, w);
+    if (w) ponerWallet(clave, pintarWallet(clave, w));
   }
 }
 
