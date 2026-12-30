@@ -132,7 +132,7 @@ button:disabled { opacity: .45; cursor: wait; }
 /* --- Rejilla principal ---------------------------------------------- */
 .columnas {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));   /* que un texto largo no ensanche */
   gap: 1px;
   background: var(--hairline-2);
   min-height: calc(100vh - 68px);
@@ -159,8 +159,6 @@ button:disabled { opacity: .45; cursor: wait; }
 #wallet-crypto .pip { background: var(--loteria); }
 #wallet-broker .pip { background: var(--seguro); }
 
-.etiqueta { font-size: 11px; color: var(--tenue); font-family: var(--mono); }
-
 .total {
   font-family: var(--mono);
   font-size: 42px; font-weight: 600;
@@ -169,10 +167,11 @@ button:disabled { opacity: .45; cursor: wait; }
 }
 
 .resultado { font-size: 13.5px; font-family: var(--mono); }
+.frente { font-size: 12.5px; color: var(--tenue); font-family: var(--mono); margin-top: 3px; }
 .flecha { font-size: 11px; margin-right: 4px; }
 
 /* --- Bloques -------------------------------------------------------- */
-.bloque { margin-top: 26px; }
+.bloque { margin-top: 22px; }
 
 .bloque > h3 {
   margin: 0 0 10px;
@@ -181,6 +180,10 @@ button:disabled { opacity: .45; cursor: wait; }
   color: var(--tenue);
 }
 
+.con-leyenda { display: flex; justify-content: space-between; gap: 12px; }
+.con-leyenda span { font-weight: 400; letter-spacing: 0; }
+.con-leyenda .marca.loteria { margin-left: 12px; }
+
 .cifras {
   display: grid; grid-template-columns: repeat(2, 1fr);
   gap: 1px; background: var(--hairline-2);
@@ -188,7 +191,7 @@ button:disabled { opacity: .45; cursor: wait; }
   border-radius: 3px; overflow: hidden;
 }
 .cifra { background: var(--elevado); padding: 11px 13px; }
-.cifra span { display: block; font-size: 11.5px; color: var(--tenue); margin-bottom: 3px; }
+.cifra > span { display: block; font-size: 11.5px; color: var(--tenue); margin-bottom: 3px; }
 .cifra strong { font-family: var(--mono); font-size: 17px; font-weight: 600; }
 
 .reponer {
@@ -250,23 +253,36 @@ button:disabled { opacity: .45; cursor: wait; }
 }
 .modal-aviso div + div { margin-top: 7px; }
 
-.comparativa {
-  margin-top: 14px; padding: 11px 13px;
-  border: 1px solid var(--hairline-2); border-radius: 3px;
-  background: var(--elevado);
-}
-.comp-txt { font-size: 12.5px; font-family: var(--mono); }
-.comp-aviso { font-size: 11px; color: var(--tenue); margin-top: 3px; font-family: var(--mono); }
 .ref-leyenda { color: var(--apagado); opacity: .8; letter-spacing: -.05em; }
 
-/* --- Gráfica + historial en paralelo --------------------------------- */
-.paralelo {
-  display: grid;
-  grid-template-columns: 1.05fr 1fr;
-  gap: 18px;
-  align-items: start;
+/* --- Secciones plegables --------------------------------------------- */
+.plegables { border-top: 1px solid var(--hairline-2); }
+.plegable { border-bottom: 1px solid var(--hairline-2); }
+.plegable summary {
+  display: flex; align-items: baseline; gap: 12px;
+  padding: 12px 2px; cursor: pointer; list-style: none;
 }
-@media (max-width: 1500px) { .paralelo { grid-template-columns: 1fr; } }
+.plegable summary::-webkit-details-marker { display: none; }
+.plegable summary::before {
+  content: "▸"; flex-shrink: 0; width: 12px;
+  font-size: 15px; line-height: 1; color: var(--apagado);
+}
+.plegable[open] summary::before { content: "▾"; }
+.plegable summary:hover .pleg-titulo { color: var(--seguro); }
+.plegable summary:focus-visible { outline: 2px solid var(--seguro); outline-offset: -2px; }
+.pleg-titulo { font-size: 13.5px; font-weight: 500; flex-shrink: 0; }
+/* La pista cabe en una línea o se corta: entera se lee al abrir. */
+.pleg-pista {
+  flex: 1; min-width: 0; text-align: right;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 12px; color: var(--tenue);
+}
+.plegable[data-id$="-tendencia"][open] .pleg-pista,
+.plegable[data-id$="-rotacion"][open] .pleg-pista { visibility: hidden; }
+.pleg-cuerpo { padding: 2px 0 18px; }
+.pleg-cuerpo > .modal-nota { margin-bottom: 12px; }
+.pleg-cuerpo > .modal-nota:last-child { margin-bottom: 0; }
+.pleg-cuerpo > .cifras { margin-top: 14px; }
 
 .marco {
   border: 1px solid var(--hairline-2);
@@ -283,9 +299,7 @@ button:disabled { opacity: .45; cursor: wait; }
   padding: 7px 11px; border-top: 1px solid var(--hairline-2);
 }
 
-.scroll { max-height: 210px; overflow-y: auto; }
-.scroll.alto { max-height: 380px; }
-.recuento { font-size: 12.5px; margin-bottom: 9px; }
+.scroll { max-height: 380px; overflow-y: auto; }
 .scroll::-webkit-scrollbar { width: 7px; }
 .scroll::-webkit-scrollbar-thumb { background: var(--hairline); border-radius: 4px; }
 .scroll::-webkit-scrollbar-track { background: transparent; }
@@ -306,10 +320,15 @@ td { padding: 8px 11px; border-bottom: 1px solid var(--hairline-2); }
 tr:last-child td { border-bottom: none; }
 td.der, th.der { text-align: right; }
 td.num { font-family: var(--mono); }
+td.der { white-space: nowrap; }
+.simbolo-menor { font-size: 11px; color: var(--tenue); font-family: var(--mono); }
+.fila-efectivo td { color: var(--tenue); }
 
 tr.compra td:first-child { box-shadow: inset 2px 0 0 var(--seguro); }
 tr.venta  td:first-child { box-shadow: inset 2px 0 0 var(--verde); }
 tr.compra td, tr.venta td { border-bottom: none; }
+
+@media (max-width: 500px) { td, th { padding-left: 8px; padding-right: 8px; } }
 
 .motivo-fila td {
   padding: 0 11px 8px 11px;
@@ -341,7 +360,7 @@ tr.compra td, tr.venta td { border-bottom: none; }
   font-family: var(--mono);
 }
 
-@media (max-width: 1000px) { .columnas { grid-template-columns: 1fr; } }
+@media (max-width: 1000px) { .columnas { grid-template-columns: minmax(0, 1fr); } }
 
 /* --- Fecha en el historial ------------------------------------------ */
 .fecha {
@@ -352,14 +371,15 @@ tr.compra td, tr.venta td { border-bottom: none; }
 }
 
 /* --- Engranaje ------------------------------------------------------- */
-.cabecera-dcha { display: flex; align-items: center; gap: 12px; }
+.cabecera-dcha { display: flex; align-items: center; gap: 4px; }
 
 .engranaje {
-  padding: 4px; line-height: 0;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 7px; font-size: 12px;
   background: transparent; border-color: transparent;
   color: var(--tenue); border-radius: 3px;
 }
-.engranaje svg { width: 22.5px; height: 22.5px; fill: currentColor; }
+.engranaje svg { width: 16px; height: 16px; fill: currentColor; }
 .engranaje:hover { color: var(--texto); background: var(--elevado); border-color: var(--hairline); }
 
 /* --- Modal de ajustes ------------------------------------------------ */
