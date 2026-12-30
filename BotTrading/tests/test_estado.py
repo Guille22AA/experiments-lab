@@ -21,11 +21,35 @@ class Migracion(PruebaBot):
         cripto, broker = estado["wallets"]["crypto"], estado["wallets"]["broker"]
         self.assertEqual(cripto["tendencia"], {})
         self.assertEqual(cripto["vendidos"], {})
-        self.assertEqual(cripto["ajustes"]["tendencia_dias"], 150)
-        self.assertEqual(cripto["ajustes"]["tendencia_dias_rapida"], 50)
+        self.assertEqual(cripto["ajustes"]["tendencia_dias"], 50)
+        self.assertEqual(cripto["ajustes"]["tendencia_dias_rapida"], 0)
         # En el bróker el filtro empeoraba: no tiene que aparecer.
         self.assertNotIn("tendencia_dias", broker["ajustes"])
         self.assertNotIn("tendencia_dias_rapida", broker["ajustes"])
+
+    def test_las_medias_de_antes_pasan_a_las_nuevas_una_sola_vez(self):
+        estado = storage.estado_inicial()
+        cripto = estado["wallets"]["crypto"]
+        del cripto["confirmadas"]
+        cripto["ajustes"].update(tendencia_dias=150, tendencia_dias_rapida=50)
+        storage.migrar(estado)
+        self.assertEqual(cripto["ajustes"]["tendencia_dias"], 50)
+        self.assertEqual(cripto["ajustes"]["tendencia_dias_rapida"], 0)
+        self.assertEqual(cripto["confirmadas"], {})     # todas entran ya
+
+        # Si luego el usuario vuelve a poner 150 y 50, se le respeta.
+        cripto["ajustes"].update(tendencia_dias=150, tendencia_dias_rapida=50)
+        storage.migrar(estado)
+        self.assertEqual(cripto["ajustes"]["tendencia_dias"], 150)
+        self.assertEqual(cripto["ajustes"]["tendencia_dias_rapida"], 50)
+
+    def test_unas_medias_elegidas_por_el_usuario_no_se_tocan(self):
+        estado = storage.estado_inicial()
+        cripto = estado["wallets"]["crypto"]
+        del cripto["confirmadas"]
+        cripto["ajustes"].update(tendencia_dias=120, tendencia_dias_rapida=50)
+        storage.migrar(estado)
+        self.assertEqual(cripto["ajustes"]["tendencia_dias"], 120)
 
     def test_se_respeta_el_reparto_que_ya_tenia_el_usuario(self):
         estado = storage.estado_inicial()

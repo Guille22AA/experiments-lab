@@ -106,8 +106,8 @@ ACTIVOS = {
     "broker": [
         {"simbolo": "SP500", "id": "^GSPC",     "nombre": "S&P 500",     "cubo": "seguro", "peso": 1},
         {"simbolo": "ORO",   "id": "GC=F",      "nombre": "Oro",         "cubo": "seguro", "peso": 1},
-        {"simbolo": "EUSTX", "id": "^STOXX50E", "nombre": "Europa 50",   "cubo": "seguro", "peso": 1},
-        {"simbolo": "EMERG", "id": "EEM",       "nombre": "Emergentes",  "cubo": "seguro", "peso": 1},
+        {"simbolo": "EUSTX", "id": "^STOXX50E", "nombre": "Europa 50",   "cubo": "seguro", "peso": 1, "rota": True},
+        {"simbolo": "EMERG", "id": "EEM",       "nombre": "Emergentes",  "cubo": "seguro", "peso": 1, "rota": True},
         {"simbolo": "BONOS", "id": "AGG",       "nombre": "Renta fija",  "cubo": "seguro", "peso": 1},
     ],
 }
@@ -124,6 +124,51 @@ def activos_de(estado, wallet, cubo=None):
     if cubo is None:
         return activos
     return [a for a in activos if a["cubo"] == cubo]
+
+
+def activos_en_juego(estado, wallet):
+    """
+    Los activos que el cubo seguro tiene que tener ahora mismo: la lista del
+    usuario, con los marcados como "rota" cambiados por los elegidos en la
+    última rotación (ver bot.actualizar_rotacion).
+
+    La lista del usuario no se modifica nunca. Por eso, al apagar la rotación,
+    vuelven solos los de siempre, y la cartera de referencia sigue siendo fija.
+    """
+    base = activos_de(estado, wallet, "seguro")
+    datos = estado["wallets"][wallet]
+    elegidos = datos.get("rotacion", {}).get("elegidos", [])
+    if (datos["ajustes"].get("rotacion_meses", 0) <= 0
+            or len(elegidos) != sum(1 for a in base if a.get("rota"))):
+        return base
+    turno = iter(elegidos)
+    return [{**a, **next(turno)} if a.get("rota") else a for a in base]
+
+
+# --- Rotación del bróker ----------------------------------------------
+# Cada cuántos días se vuelve a mirar qué ha subido más.
+ROTACION_CADA_DIAS = 30
+# Con menos meses se persigue el ruido: con 3 salía peor que no rotar.
+ROTACION_MESES_MINIMO = 3
+# Entre qué se elige: ETF grandes de países, sectores, materias primas y renta
+# fija. Todos cotizan en dólares. Faltan a propósito los que repiten lo que ya
+# está fijo (S&P 500, oro y renta fija de EE. UU.).
+UNIVERSO_ROTACION = {
+    "QQQ": "Nasdaq 100", "IWM": "EE. UU. pequeñas", "MDY": "EE. UU. medianas",
+    "FEZ": "Europa 50", "EFA": "Desarrollados sin EE. UU.", "EWJ": "Japón",
+    "EWG": "Alemania", "EWU": "Reino Unido", "EEM": "Emergentes", "FXI": "China",
+    "EWZ": "Brasil", "EWT": "Taiwán", "EWY": "Corea", "EWA": "Australia",
+    "EWC": "Canadá", "SLV": "Plata", "DBC": "Materias primas", "USO": "Petróleo",
+    "TLT": "Bonos EE. UU. largo plazo", "IEF": "Bonos EE. UU. medio plazo",
+    "SHY": "Bonos EE. UU. corto plazo", "TIP": "Bonos ligados a la inflación",
+    "LQD": "Bonos de empresas", "HYG": "Bonos de alto rendimiento",
+    "VNQ": "Inmobiliario", "XLK": "Tecnología", "XLE": "Energía",
+    "XLF": "Bancos y seguros", "XLV": "Salud", "XLI": "Industria",
+    "XLP": "Consumo básico", "XLU": "Eléctricas y agua", "XLY": "Consumo y ocio",
+    "XLB": "Materiales", "IBB": "Biotecnología", "SMH": "Semiconductores",
+}
+# El mismo activo con otro identificador: evita vender uno para comprar el otro.
+ROTACION_EQUIVALE = {"FEZ": "^STOXX50E"}
 
 # --- Capital simulado inicial -----------------------------------------
 # Dinero ficticio. No tiene nada que ver con dinero real.
@@ -178,17 +223,22 @@ def ajustes_por_defecto(wallet):
         # Filtro de tendencia del cubo seguro, solo en cripto: cada moneda se
         # tiene únicamente mientras cotiza por encima de su media de estos
         # días; si no, su parte espera en efectivo. Sirve para recortar las
-        # caídas grandes, no para ganar más en las subidas. 0 = desactivado.
-        # 150 no es el valor que mejor salió, es el más estable: con 125 o 175
-        # los resultados se parecen. En bróker empeoraba, así que no está.
+        # caídas grandes. 0 = desactivado. En bróker empeoraba, así que no está.
         #
-        # El dinero de cada moneda va en dos mitades, cada una con su media:
-        # la lenta (150 días) aguanta mejor las falsas alarmas y la rápida (50)
-        # entra antes en los rebotes. Con la rápida entre 30 y 70 días salía
-        # parecido, así que 50 tampoco es un valor buscado con lupa. Con la
-        # rápida a 0 manda solo la lenta; con la lenta a 0 no hay filtro.
-        **({"tendencia_dias": 150, "tendencia_dias_rapida": 50}
+        # 50 días y no 150 porque esta wallet va a por las subidas: la parte
+        # tranquila ya es el bróker. Una media corta entra antes en los
+        # rebotes y se equivoca más veces. Entre 30 y 70 días salía parecido.
+        #
+        # Con una segunda media, el dinero de cada moneda va en dos mitades,
+        # una con cada una. 0 = sin segunda media.
+        **({"tendencia_dias": 50, "tendencia_dias_rapida": 0}
            if wallet == "crypto" else {}),
+
+        # Rotación, solo en bróker: los activos marcados como "rota" se cambian
+        # una vez al mes por los que más han subido en estos meses. 0 = apagada.
+        # Con datos desde 2006, entre 6 y 15 meses mejoraba a no rotar; 12 es
+        # lo habitual en este tipo de estrategia. En cripto perdía siempre.
+        **({"rotacion_meses": 12} if wallet == "broker" else {}),
 
         # Filtros de entrada del escáner. Antes vivían fijos en
         # FILTROS_LOTERIA; ahora son ajustes editables desde el panel, para
@@ -237,6 +287,7 @@ LIMITES = {
     # Tope de 200: solo hay un año de histórico gratis y hace falta margen.
     "tendencia_dias":      (0, 200),
     "tendencia_dias_rapida": (0, 200),
+    "rotacion_meses":      (0, 18),
     "filtro_mcap_minimo":    (0.0, 1_000_000_000.0),
     "filtro_mcap_maximo":    (1_000_000.0, 100_000_000_000.0),
     "filtro_volumen_minimo": (0.0, 1_000_000_000.0),

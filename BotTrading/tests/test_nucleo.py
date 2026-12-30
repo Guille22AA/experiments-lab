@@ -99,6 +99,8 @@ class DosMitades(PruebaBot):
 
     def con(self, estado=None, **tendencia):
         estado = estado or self.estado_cripto()
+        estado["wallets"]["crypto"]["ajustes"].update(
+            tendencia_dias=150, tendencia_dias_rapida=50)
         self.poner_tendencia(estado, **tendencia)
         strategy.ejecutar(estado, "crypto")
         return estado
@@ -145,7 +147,7 @@ class DosMitades(PruebaBot):
         # Tras una caída larga, un rebote supera la media de 50 y no la de 150.
         cierres = [200.0] * 250 + [100.0] * 100 + [115.0] * 5
         self.simular(mock.patch.object(prices, "cierres_diarios_cripto", lambda _: cierres))
-        estado = self.estado_cripto()
+        estado = self.con()
         bot.actualizar_tendencia(estado)
         self.assertEqual(estado["wallets"]["crypto"]["tendencia"]["BTC"]["parte"], 0.5)
 
@@ -165,7 +167,76 @@ class DosMitades(PruebaBot):
             "/api/ajustes/crypto", json={"tendencia_dias_rapida": 5})
         ajustes = respuesta.get_json()["ajustes"]
         self.assertEqual(ajustes["tendencia_dias_rapida"], config.TENDENCIA_DIAS_MINIMO)
-        self.assertEqual(ajustes["tendencia_dias"], 150)
+        self.assertEqual(ajustes["tendencia_dias"], 50)
+
+
+class EntradaDirecta(PruebaBot):
+    """Lo recién llegado se compra ya; el filtro lo protege tras superar su media."""
+
+    CAIDA = [200.0] * 100 + [100.0]
+    REBOTE = CAIDA + [300.0]
+    RECAIDA = REBOTE + [90.0]
+
+    def ciclo(self, estado, cierres):
+        """Un día nuevo: se lee el histórico y se opera."""
+        self.simular(mock.patch.object(prices, "cierres_diarios_cripto", lambda _: cierres))
+        estado["wallets"]["crypto"]["tendencia"] = {}
+        bot.actualizar_tendencia(estado)
+        strategy.ejecutar(estado, "crypto")
+        return self.cartera(estado)
+
+    def test_compra_aunque_este_por_debajo_de_su_media(self):
+        estado = self.estado_cripto()
+        cartera = self.ciclo(estado, self.CAIDA)
+        self.assertAlmostEqual(cartera["ETH"], 300 / 7, delta=0.5)
+        motivos = {o["motivo"] for o in storage.leer_operaciones("crypto", limite=50)}
+        self.assertEqual(motivos, {config.texto("motivo_entrada_directa")})
+
+    def test_la_aguanta_mientras_no_supere_su_media(self):
+        estado = self.estado_cripto()
+        self.ciclo(estado, self.CAIDA)
+        antes = self.operaciones()
+        self.assertIn("ETH", self.ciclo(estado, self.CAIDA + [80.0, 60.0]))
+        self.assertEqual(self.operaciones(), antes)
+
+    def test_tras_superarla_ya_se_vende_si_vuelve_a_caer(self):
+        estado = self.estado_cripto()
+        self.ciclo(estado, self.CAIDA)
+        antes = self.operaciones()
+        self.assertIn("ETH", self.ciclo(estado, self.REBOTE))
+        self.assertEqual(self.operaciones(), antes)     # confirmarla no es operar
+        self.assertNotIn("ETH", self.ciclo(estado, self.RECAIDA))
+        # Y una vez vendida por el filtro, no se recompra hasta que suba.
+        self.assertNotIn("ETH", self.ciclo(estado, self.RECAIDA + [85.0]))
+
+    def test_la_proteccion_sobrevive_a_un_reinicio(self):
+        estado = self.estado_cripto()
+        self.ciclo(estado, self.REBOTE)
+        storage.guardar_estado(estado)
+        self.assertNotIn("ETH", self.ciclo(storage.cargar_estado(), self.RECAIDA))
+
+    def test_sin_lectura_no_se_compra_ni_siquiera_lo_nuevo(self):
+        self.simular(mock.patch.object(prices, "cierres_diarios_cripto", lambda _: []))
+        estado = self.estado_cripto()
+        bot.actualizar_tendencia(estado)
+        strategy.ejecutar(estado, "crypto")
+        self.assertEqual(self.cartera(estado), {})
+
+    def test_quitar_una_moneda_y_volver_a_ponerla_la_hace_nueva(self):
+        estado = self.estado_cripto()
+        datos = estado["wallets"]["crypto"]
+        self.ciclo(estado, self.REBOTE)
+        eth = next(a for a in datos["activos"] if a["simbolo"] == "ETH")
+        datos["activos"].remove(eth)
+        strategy.confirmar_tendencias(estado, "crypto")
+        self.assertNotIn("ETH", datos["confirmadas"])
+
+    def test_el_panel_avisa_de_lo_que_no_tiene_proteccion(self):
+        estado = self.estado_cripto()
+        self.poner_tendencia(estado, fuera=("BTC", "ETH"), nuevas=("ETH",))
+        aviso = strategy.aviso_tendencia(estado, "crypto")
+        self.assertIn("BTC: por debajo de su media de 50 días", aviso)
+        self.assertIn("ETH: sin protección todavía", aviso)
 
 
 class CalculoTendencia(PruebaBot):

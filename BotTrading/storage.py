@@ -74,6 +74,8 @@ def estado_inicial():
             "cuarentena": {},
             "vendidos": {},             # apuestas cerradas que se siguen mirando
             "tendencia": {},            # lectura diaria, ver bot.actualizar_tendencia
+            "confirmadas": {},          # ya protegidas, ver strategy.confirmada
+            "rotacion": {},             # elegidos del mes, ver bot.actualizar_rotacion
             "referencia": {"posiciones": {}, "aportado": 0.0},
             "ultima_aportacion": None,
             "ultimo_interes": None,
@@ -158,8 +160,22 @@ def migrar(estado):
         datos.setdefault("ultima_aportacion", None)
         datos.setdefault("ultimo_interes", None)
         datos.setdefault("activos", [dict(a) for a in config.ACTIVOS[wallet]])
+        # Los estados de antes de la rotación no dicen qué activos rotan.
+        if "rotacion" not in datos:
+            rotan = {a["id"] for a in config.ACTIVOS[wallet] if a.get("rota")}
+            for activo in datos["activos"]:
+                if activo["id"] in rotan:
+                    activo["rota"] = True
+            datos["rotacion"] = {}
         defecto = config.ajustes_por_defecto(wallet)
         ajustes = datos.setdefault("ajustes", {})
+        # Hasta el 30/12/2026 cripto seguía las medias de 150 y 50 días. Quien
+        # no las hubiera tocado pasa a los valores nuevos, una sola vez.
+        if ("confirmadas" not in datos and ajustes.get("tendencia_dias") == 150
+                and ajustes.get("tendencia_dias_rapida", 50) == 50):
+            del ajustes["tendencia_dias"]
+            ajustes.pop("tendencia_dias_rapida", None)
+        datos.setdefault("confirmadas", {})
         for clave, valor in defecto.items():
             ajustes.setdefault(clave, valor)
         sanear_ajustes(ajustes, defecto)
@@ -190,7 +206,8 @@ def sanear_ajustes(ajustes, defecto):
         valor = -abs(valor) if maximo <= 0 else abs(valor)
         valor = max(minimo, min(maximo, valor))
         ajustes[clave] = int(valor) if clave in ("max_posiciones", "aportacion_dias", "cuarentena_dias",
-                                                 "tendencia_dias", "tendencia_dias_rapida") else valor
+                                                 "tendencia_dias", "tendencia_dias_rapida",
+                                                 "rotacion_meses") else valor
 
 
 def cargar_estado():
